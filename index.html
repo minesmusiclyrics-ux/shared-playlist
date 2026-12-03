@@ -922,12 +922,22 @@
         }
 
         /* ---------- Comments ---------- */
-        /* Comments live in a Google Apps Script + spreadsheet backend.
-           Reads are JSONP (GET ?fileId=..&callback=..); writes are a
-           no-cors POST, confirmed afterwards by re-reading the list. */
+        /* Comments are stored in a spreadsheet (written via an Apps
+           Script endpoint). Reads go through the Google Sheets API —
+           the same googleapis.com fetch transport as the track list —
+           because Apps Script web apps return an error page instead of
+           executing when the browser is signed in to multiple Google
+           accounts, which silently broke the old JSONP reads on desktop
+           Chrome while phones (single account) kept working. Writes
+           still POST to Apps Script (no-cors) and are confirmed by
+           re-reading through the Sheets API.
+           Sheet layout (sheet "comments", row 1 is the header):
+           A=timestamp, B=fileId, C=trackName, D=author, E=comment. */
         var COMMENT_ENDPOINT = "https://script.google.com/macros/s/AKfycbzF3sud-DyRVVjU3dIAqZLHUqwPpLTn8dghSmpz8S_VB9O94_lrGKd66DDavkEz11Y/exec";
+        var COMMENTS_SHEET_ID = "1E3shAhLB39J2SofDFo_J81-6j-YJUTaHEnMkztmqodI";
         var AUTHOR_KEY = "playlist-comment-author";
-        var commentJsonpCounter = 0;
+        var commentsCache = null;     /* fileId -> [{timestamp, author, comment}] */
+        var commentsInflight = null;  /* shared Promise while a read is running */
 
         function savedAuthor() {
           try { return localStorage.getItem(AUTHOR_KEY) || ""; } catch (e) { return ""; }
@@ -936,48 +946,57 @@
           try { localStorage.setItem(AUTHOR_KEY, name); } catch (e) { /* storage unavailable */ }
         }
 
-        function fetchCommentsOnce(t) {
-          return new Promise(function (resolve, reject) {
-            var name = "__cmtCb" + (++commentJsonpCounter) + "_" + Date.now();
-            var script = document.createElement("script");
-            /* Apps Script cold starts can take well over 20s; a single
-               short attempt made posted comments look missing whenever
-               the backend was slow to wake up. */
-            var timer = setTimeout(function () { cleanup(); reject(new Error("timeout")); }, 45000);
-            function cleanup() {
-              clearTimeout(timer);
-              try { delete window[name]; } catch (e) { window[name] = undefined; }
-              if (script.parentNode) script.parentNode.removeChild(script);
+        function fetchSheetValuesOnce() {
+          var url = "https://sheets.googleapis.com/v4/spreadsheets/" +
+            encodeURIComponent(COMMENTS_SHEET_ID) +
+            "/values/comments?key=" + encodeURIComponent(API_KEY);
+          return requestPage(url).then(function (data) {
+            if (data && data.error) {
+              throw new Error(data.error.message || "Sheets API error");
             }
-            window[name] = function (data) {
-              cleanup();
-              var list = [];
-              if (Array.isArray(data)) list = data;
-              else if (data && Array.isArray(data.comments)) list = data.comments;
-              else if (data && Array.isArray(data.items)) list = data.items;
-              resolve(list);
-            };
-            script.onerror = function () { cleanup(); reject(new Error("network")); };
-            script.src = COMMENT_ENDPOINT + "?fileId=" + encodeURIComponent(t.id) +
-              "&callback=" + encodeURIComponent(name) +
-              "&_=" + Date.now();
-            document.head.appendChild(script);
+            return data;
           });
         }
 
-        /* Retry the read a few times with growing pauses before giving
-           up: one slow or dropped Apps Script response must not hide
-           comments that are already saved on the server. */
-        function fetchComments(t) {
-          var waits = [2500, 6000];
+        /* One read fetches every comment for every track; callers share
+           the cached result. Retried up to 3 attempts before giving up,
+           so one slow or dropped response does not hide comments that
+           are already saved. Pass force=true to bypass the cache (after
+           a post, or when the track list is reloaded). */
+        function fetchAllComments(force) {
+          if (!force && commentsCache) return Promise.resolve(commentsCache);
+          if (!force && commentsInflight) return commentsInflight;
+          var waits = [2000, 4500];
           function attempt(n) {
-            return fetchCommentsOnce(t).catch(function (err) {
+            return fetchSheetValuesOnce().catch(function (err) {
               if (n >= waits.length) throw err;
               return new Promise(function (r) { setTimeout(r, waits[n]); })
                 .then(function () { return attempt(n + 1); });
             });
           }
-          return attempt(0);
+          var p = attempt(0).then(function (data) {
+            var values = (data && data.values) || [];
+            var map = {};
+            values.slice(1).forEach(function (row) {
+              if (!row) return;
+              var fileId = row[1] == null ? "" : String(row[1]).trim();
+              if (!fileId) return;
+              if (!map[fileId]) map[fileId] = [];
+              map[fileId].push({
+                timestamp: row[0] == null ? "" : String(row[0]),
+                author: row[3] == null ? "" : String(row[3]),
+                comment: row[4] == null ? "" : String(row[4])
+              });
+            });
+            commentsCache = map;
+            if (commentsInflight === p) commentsInflight = null;
+            return map;
+          }).catch(function (err) {
+            if (commentsInflight === p) commentsInflight = null;
+            throw err;
+          });
+          commentsInflight = p;
+          return p;
         }
 
         function commentDate(c) {
@@ -1031,8 +1050,9 @@
           if (t.countEl) t.countEl.textContent = t.commentCount == null ? "" : String(t.commentCount);
         }
 
-        function loadComments(t, render) {
-          return fetchComments(t).then(function (list) {
+        function loadComments(t, render, force) {
+          return fetchAllComments(force).then(function (map) {
+            var list = map[t.id] || [];
             t.comments = list;
             t.commentCount = list.length;
             updateCommentCount(t);
@@ -1042,18 +1062,17 @@
         }
 
         function loadCommentCounts() {
-          /* One at a time with a pause between tracks: firing every
-             track's read at once makes Apps Script throttle the burst,
-             and the panel opened right after was the request that lost. */
-          var queue = tracks.slice();
-          function next() {
-            var t = queue.shift();
-            if (!t) return;
-            loadComments(t, false)
-              .catch(function () { /* count stays blank */ })
-              .then(function () { setTimeout(next, 600); });
-          }
-          next();
+          /* A single Sheets API read covers every track: distribute it
+             to the counts (and keep each track's list ready for its
+             panel). On failure the counts simply stay blank. */
+          return fetchAllComments(false).then(function (map) {
+            tracks.forEach(function (t) {
+              var list = map[t.id] || [];
+              t.comments = list;
+              t.commentCount = list.length;
+              updateCommentCount(t);
+            });
+          }).catch(function () { /* counts stay blank */ });
         }
 
         function setCommentNote(t, msg, isError) {
@@ -1130,7 +1149,7 @@
                confirm the post by re-reading the comment list. */
             return new Promise(function (r) { setTimeout(r, 2000); });
           }).then(function () {
-            return loadComments(t, true).then(function (list) {
+            return loadComments(t, true, true).then(function (list) {
               var found = list.some(function (c) { return (c.comment || c.text || "") === text; });
               textInput.value = "";
               if (found) setCommentNote(t, "投稿しました。", false);
@@ -1819,6 +1838,8 @@
               return;
             }
             renderList();
+            commentsCache = null;
+            commentsInflight = null;
             loadCommentCounts();
             updateMeta();
             if (current >= tracks.length) {
