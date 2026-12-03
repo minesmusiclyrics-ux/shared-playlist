@@ -203,6 +203,17 @@
       .cmt-date { color: var(--ink-3); font-size: 11.5px; }
       .cmt-text { white-space: pre-wrap; word-break: break-word; font-size: 14px; margin-top: 2px; }
       .cmt-empty, .cmt-note { color: var(--ink-3); font-size: 13px; padding: 6px 0; }
+      .cmt-retry {
+        margin: 2px 0 8px;
+        padding: 4px 16px;
+        min-height: 32px;
+        border: 1px solid var(--ink-3);
+        border-radius: 999px;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--ink);
+      }
+      .cmt-retry:hover { border-color: var(--ink); }
       .cmt-note.error { color: #b42318; }
       @media (prefers-color-scheme: dark) {
         .cmt-note.error { color: #f08a80; }
@@ -925,11 +936,14 @@
           try { localStorage.setItem(AUTHOR_KEY, name); } catch (e) { /* storage unavailable */ }
         }
 
-        function fetchComments(t) {
+        function fetchCommentsOnce(t) {
           return new Promise(function (resolve, reject) {
             var name = "__cmtCb" + (++commentJsonpCounter) + "_" + Date.now();
             var script = document.createElement("script");
-            var timer = setTimeout(function () { cleanup(); reject(new Error("timeout")); }, 20000);
+            /* Apps Script cold starts can take well over 20s; a single
+               short attempt made posted comments look missing whenever
+               the backend was slow to wake up. */
+            var timer = setTimeout(function () { cleanup(); reject(new Error("timeout")); }, 45000);
             function cleanup() {
               clearTimeout(timer);
               try { delete window[name]; } catch (e) { window[name] = undefined; }
@@ -945,9 +959,25 @@
             };
             script.onerror = function () { cleanup(); reject(new Error("network")); };
             script.src = COMMENT_ENDPOINT + "?fileId=" + encodeURIComponent(t.id) +
-              "&callback=" + encodeURIComponent(name);
+              "&callback=" + encodeURIComponent(name) +
+              "&_=" + Date.now();
             document.head.appendChild(script);
           });
+        }
+
+        /* Retry the read a few times with growing pauses before giving
+           up: one slow or dropped Apps Script response must not hide
+           comments that are already saved on the server. */
+        function fetchComments(t) {
+          var waits = [2500, 6000];
+          function attempt(n) {
+            return fetchCommentsOnce(t).catch(function (err) {
+              if (n >= waits.length) throw err;
+              return new Promise(function (r) { setTimeout(r, waits[n]); })
+                .then(function () { return attempt(n + 1); });
+            });
+          }
+          return attempt(0);
         }
 
         function commentDate(c) {
@@ -1012,9 +1042,18 @@
         }
 
         function loadCommentCounts() {
-          tracks.forEach(function (t) {
-            loadComments(t, false).catch(function () { /* count stays blank */ });
-          });
+          /* One at a time with a pause between tracks: firing every
+             track's read at once makes Apps Script throttle the burst,
+             and the panel opened right after was the request that lost. */
+          var queue = tracks.slice();
+          function next() {
+            var t = queue.shift();
+            if (!t) return;
+            loadComments(t, false)
+              .catch(function () { /* count stays blank */ })
+              .then(function () { setTimeout(next, 600); });
+          }
+          next();
         }
 
         function setCommentNote(t, msg, isError) {
@@ -1024,6 +1063,34 @@
           t.noteEl.className = "cmt-note" + (isError ? " error" : "");
         }
 
+        function loadPanelComments(t) {
+          if (!t.listEl) return;
+          t.listEl.innerHTML = "";
+          var loading = document.createElement("div");
+          loading.className = "cmt-empty";
+          loading.textContent = "読み込み中…";
+          t.listEl.appendChild(loading);
+          loadComments(t, true).then(function () {
+            /* Only a successful read counts as loaded; a failure must
+               stay retryable instead of pinning the panel to the error
+               (or a false "no comments") state until a full reload. */
+            t.commentsLoaded = true;
+          }).catch(function () {
+            if (!t.listEl) return;
+            t.listEl.innerHTML = "";
+            var err = document.createElement("div");
+            err.className = "cmt-empty";
+            err.textContent = "コメントを読み込めませんでした。サーバーの応答が遅れている可能性があります。";
+            t.listEl.appendChild(err);
+            var retry = document.createElement("button");
+            retry.className = "cmt-retry";
+            retry.type = "button";
+            retry.textContent = "再読み込み";
+            retry.addEventListener("click", function () { loadPanelComments(t); });
+            t.listEl.appendChild(retry);
+          });
+        }
+
         function toggleCommentPanel(t) {
           var panel = t.panelEl;
           if (!panel) return;
@@ -1031,23 +1098,7 @@
           panel.hidden = !opening;
           if (!opening) return;
           if (!t.commentsLoaded) {
-            t.commentsLoaded = true;
-            if (t.listEl) {
-              t.listEl.innerHTML = "";
-              var loading = document.createElement("div");
-              loading.className = "cmt-empty";
-              loading.textContent = "読み込み中…";
-              t.listEl.appendChild(loading);
-            }
-            loadComments(t, true).catch(function () {
-              if (t.listEl) {
-                t.listEl.innerHTML = "";
-                var err = document.createElement("div");
-                err.className = "cmt-empty";
-                err.textContent = "コメントを読み込めませんでした。";
-                t.listEl.appendChild(err);
-              }
-            });
+            loadPanelComments(t);
           } else if (t.comments) {
             renderCommentList(t);
           }
