@@ -890,7 +890,8 @@
                  duration from the byte rate instead. */
               probeHeaderDuration(t, finish);
             });
-            setTimeout(finish, 15000);
+            setTimeout(function () { if (!done) probeHeaderDuration(t, finish); }, 15000);
+            setTimeout(finish, 45000);
             probe.src = streamUrl(t.id);
           }
           step();
@@ -1473,7 +1474,7 @@
           function progress(loaded, total) {
             var tot = total || Number(t.size) || 0;
             if (tot > 0 && current >= 0 && tracks[current] === t) {
-              setPlayStatus("変換のために曲を読み込んでいます… " + Math.min(100, Math.round((loaded / tot) * 100)) + "%", false);
+              setPlayStatus("曲を読み込んでいます… " + Math.min(100, Math.round((loaded / tot) * 100)) + "%", false);
             }
           }
           return fetchBufferXhr(streamUrl(t.id), progress).catch(function (err) {
@@ -1484,6 +1485,21 @@
           });
         }
 
+        /* The fallback exists because the media element could not load
+           the remote URL at all — in-app browsers (WKWebView) can reject
+           the Drive media response even for a perfectly playable file,
+           while fetch/XHR of the same URL works. So when the downloaded
+           file is already in a universally playable form (16-bit or
+           8-bit PCM WAV), wrap the bytes as a blob as-is instead of
+           "converting": only float / 24-bit / 32-bit files are converted. */
+        function playableBlob(buf) {
+          var parsed = parseWavChunks(new DataView(buf));
+          if (parsed && parsed.fmt.format === 1 && (parsed.fmt.bits === 16 || parsed.fmt.bits === 8)) {
+            return new Blob([buf], { type: "audio/wav" });
+          }
+          return convertWavBuffer(buf);
+        }
+
         function convertTrack(t) {
           if (t.blobUrl) return Promise.resolve(t.blobUrl);
           if (converting[t.id]) return converting[t.id];
@@ -1492,7 +1508,7 @@
               if (current >= 0 && tracks[current] === t) {
                 setPlayStatus("再生できる形式に変換しています…", false);
               }
-              var blob = convertWavBuffer(buf);
+              var blob = playableBlob(buf);
               if (!blob) throw new Error("unsupported format");
               var url = URL.createObjectURL(blob);
               t.blobUrl = url;
@@ -1612,7 +1628,7 @@
 
         function startConversion(i, token) {
           var t = tracks[i];
-          setPlayStatus("このブラウザで直接再生できない形式のため、変換して再生します。", false);
+          setPlayStatus("直接再生できなかったため、曲を読み込んで再生します。", false);
           /* Stop the failed direct stream so it does not compete with
              the conversion download for bandwidth. */
           try {
