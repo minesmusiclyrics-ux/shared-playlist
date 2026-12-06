@@ -591,6 +591,28 @@
                  "?alt=media&key=" + encodeURIComponent(API_KEY);
         }
 
+        /* Listening copies: an AAC (.m4a) version of each track is hosted
+           next to this page (audio/<fileId>.m4a) and is the primary
+           playback source; the Drive WAV remains the master and the
+           download source. Availability is probed once per list load. */
+        function aacUrl(id) {
+          return "audio/" + encodeURIComponent(id) + ".m4a";
+        }
+
+        function probeAacAll(token) {
+          var i = 0;
+          function step() {
+            if (token !== loadToken) return;
+            if (i >= tracks.length) return;
+            var t = tracks[i];
+            i++;
+            fetch(aacUrl(t.id), { headers: { Range: "bytes=0-0" }, cache: "no-store" })
+              .then(function (res) { t.aac = (res.status === 206 || res.ok); step(); })
+              .catch(function () { t.aac = false; step(); });
+          }
+          step();
+        }
+
         function fmtTime(sec) {
           if (sec == null || !isFinite(sec) || sec < 0) return "--:--";
           sec = Math.floor(sec);
@@ -1572,6 +1594,7 @@
 
         /* ---------- Playback ---------- */
         var playToken = 0;      // increments per playIndex; stale async work checks it
+        var playStage = "";     // "aac" | "legacy" | "blob" — routes error handling
 
         function updateRowStates() {
           tracks.forEach(function (t, i) {
@@ -1595,7 +1618,7 @@
           seek.disabled = !on;
         }
 
-        function startPlay(token, onNotAllowed) {
+        function startPlay(token, onNotAllowed, onError) {
           var p;
           try { p = audio.play(); } catch (e) { p = null; }
           if (p && p.catch) {
@@ -1610,6 +1633,7 @@
                 return;
               }
               if (err && err.name === "AbortError") return; /* interrupted by a newer load/pause */
+              if (onError) { onError(); return; }
               fallbackToConversion(token);
             });
           }
@@ -1627,6 +1651,7 @@
         }
 
         function startConversion(i, token) {
+          playStage = "blob";
           var t = tracks[i];
           setPlayStatus("直接再生できなかったため、曲を読み込んで再生します。", false);
           /* Stop the failed direct stream so it does not compete with
@@ -1656,6 +1681,7 @@
         }
 
         function playDirect(i, token) {
+          playStage = "legacy";
           var t = tracks[i];
           audio.src = streamUrl(t.id);
           startPlay(token);
@@ -1670,6 +1696,44 @@
           }, 9000);
         }
 
+        function playAac(i, token) {
+          var t = tracks[i];
+          playStage = "aac";
+          audio.src = aacUrl(t.id);
+          startPlay(token, null, function () { aacFallback(i, token); });
+          /* If the AAC copy cannot load at all, fall back to the Drive
+             route instead of leaving the player stuck. */
+          setTimeout(function () {
+            if (token !== playToken || current !== i || playStage !== "aac") return;
+            if (audio.error || (audio.readyState === 0 && audio.networkState === 3)) {
+              aacFallback(i, token);
+            }
+          }, 6000);
+        }
+
+        function aacFallback(i, token) {
+          if (token !== playToken || current !== i) return;
+          var t = tracks[i];
+          t.aac = false; /* do not try the missing copy again this session */
+          playLegacy(i, token);
+        }
+
+        function playLegacy(i, token) {
+          var t = tracks[i];
+          if (t.needsConvert) {
+            startConversion(i, token);
+          } else if (APPLE_MEDIA && t.ext === "WAV") {
+            setPlayStatus("曲を確認しています…", false);
+            wavNeedsConversion(t).then(function (needs) {
+              if (token !== playToken || current !== i) return;
+              if (needs) { startConversion(i, token); }
+              else { setPlayStatus(""); playDirect(i, token); }
+            });
+          } else {
+            playDirect(i, token);
+          }
+        }
+
         function playIndex(i) {
           if (i < 0 || i >= tracks.length) return;
           current = i;
@@ -1682,19 +1746,13 @@
           nowCount.textContent = (i + 1) + " / " + tracks.length;
           setControlsEnabled(true);
           if (t.blobUrl) {
+            playStage = "blob";
             audio.src = t.blobUrl;
             startPlay(token);
-          } else if (t.needsConvert) {
-            startConversion(i, token);
-          } else if (APPLE_MEDIA && t.ext === "WAV") {
-            setPlayStatus("曲を確認しています…", false);
-            wavNeedsConversion(t).then(function (needs) {
-              if (token !== playToken || current !== i) return;
-              if (needs) { startConversion(i, token); }
-              else { setPlayStatus(""); playDirect(i, token); }
-            });
+          } else if (t.aac) {
+            playAac(i, token);
           } else {
-            playDirect(i, token);
+            playLegacy(i, token);
           }
           updateRowStates();
           updatePlayIcon();
@@ -1734,6 +1792,7 @@
         audio.addEventListener("playing", function () { setPlayStatus(""); });
         audio.addEventListener("error", function () {
           if (current < 0) return;
+          if (playStage === "aac") { aacFallback(current, playToken); return; }
           /* The stream itself could not be decoded/played: convert the
              file to 16-bit PCM WAV and play that instead. (No paused
              check: a decode failure can surface while the element is
@@ -1869,6 +1928,7 @@
               updateRowStates();
             }
             probeDurations(token);
+            probeAacAll(token);
           }).catch(function (err) {
             if (token !== loadToken) return;
             if (err && err.transport && attempt < 2) {
