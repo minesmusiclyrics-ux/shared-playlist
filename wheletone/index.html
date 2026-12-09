@@ -1,0 +1,1952 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>wheletone playlist</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #ffffff;
+        --surface: #ffffff;
+        --ink: #1a1d21;
+        --ink-2: #5b6470;
+        --ink-3: #98a1ad;
+        --line: #e6e9ed;
+        --accent: #0f52ba;
+        --accent-ink: #ffffff;
+        --row-hover: #f4f7fb;
+        --row-active: #eef3fb;
+        --track-bg: #dbe2ec;
+        --player-bg: rgba(255, 255, 255, 0.96);
+        --shadow: 0 -8px 28px rgba(20, 30, 50, 0.10);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #101216;
+          --surface: #101216;
+          --ink: #eceff3;
+          --ink-2: #a3adb9;
+          --ink-3: #6d7683;
+          --line: #262b33;
+          --accent: #5b93e8;
+          --accent-ink: #0c1220;
+          --row-hover: #171b21;
+          --row-active: #182233;
+          --track-bg: #2b3442;
+          --player-bg: rgba(16, 18, 22, 0.96);
+          --shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
+        }
+      }
+      * { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Noto Sans JP", -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+        font-size: 15px;
+        line-height: 1.6;
+        padding-bottom: 190px;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: 0;
+        cursor: pointer;
+        min-height: 36px;
+        min-width: 36px;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button:focus-visible, input:focus-visible, textarea:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .wrap {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 28px 20px 40px;
+      }
+
+      /* ---------- Header ---------- */
+      header {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        padding-bottom: 18px;
+        border-bottom: 2px solid var(--ink);
+      }
+      h1 {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        line-height: 1.35;
+      }
+      .meta {
+        margin-top: 4px;
+        color: var(--ink-2);
+        font-size: 13px;
+      }
+      .refresh-btn {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--ink-2);
+      }
+      .refresh-btn:hover { color: var(--ink); border-color: var(--ink-3); }
+      .refresh-btn svg { width: 15px; height: 15px; }
+      .refresh-btn.spinning svg { animation: spin 0.9s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+
+      /* ---------- States ---------- */
+      .state {
+        padding: 56px 16px;
+        text-align: center;
+        color: var(--ink-2);
+      }
+      .state .big { font-size: 16px; font-weight: 500; color: var(--ink); margin-bottom: 6px; }
+      .state .detail { font-size: 13px; word-break: break-all; }
+      .spinner {
+        width: 26px; height: 26px;
+        margin: 0 auto 16px;
+        border-radius: 50%;
+        border: 3px solid var(--track-bg);
+        border-top-color: var(--accent);
+        animation: spin 0.8s linear infinite;
+      }
+      .retry-btn {
+        margin-top: 16px;
+        padding: 6px 20px;
+        border: 1px solid var(--ink);
+        border-radius: 999px;
+        font-weight: 500;
+        color: var(--ink);
+      }
+
+      /* ---------- Track list ---------- */
+      ol.tracks { list-style: none; margin: 0; padding: 0; }
+      .track {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        padding: 13px 10px;
+        border-bottom: 1px solid var(--line);
+        border-radius: 0;
+      }
+      .track-main {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex: 1 1 auto;
+        min-width: 0;
+        text-align: left;
+        padding: 0;
+      }
+      .dl-btn {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        color: var(--ink-2);
+      }
+      .dl-btn:hover { background: var(--row-hover); color: var(--ink); }
+      .dl-btn:disabled { color: var(--ink-3); cursor: default; background: none; }
+      .dl-btn svg { width: 19px; height: 19px; }
+      .dl-spin {
+        width: 16px; height: 16px;
+        border-radius: 50%;
+        border: 2px solid var(--track-bg);
+        border-top-color: var(--accent);
+        animation: spin 0.8s linear infinite;
+      }
+      /* ---------- Comments ---------- */
+      .cmt-btn {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        height: 38px;
+        padding: 0 8px;
+        border-radius: 999px;
+        color: var(--ink-2);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+      .cmt-btn:hover { background: var(--row-hover); color: var(--ink); }
+      .cmt-btn svg { width: 18px; height: 18px; }
+      .cmt-panel {
+        border-bottom: 1px solid var(--line);
+        padding: 6px 12px 18px 52px;
+      }
+      .cmt-item { padding: 8px 0; border-bottom: 1px dashed var(--line); }
+      .cmt-item:last-of-type { border-bottom: 0; }
+      .cmt-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+      .cmt-author { font-weight: 700; font-size: 13px; }
+      .cmt-date { color: var(--ink-3); font-size: 11.5px; }
+      .cmt-text { white-space: pre-wrap; word-break: break-word; font-size: 14px; margin-top: 2px; }
+      .cmt-empty, .cmt-note { color: var(--ink-3); font-size: 13px; padding: 6px 0; }
+      .cmt-retry {
+        margin: 2px 0 8px;
+        padding: 4px 16px;
+        min-height: 32px;
+        border: 1px solid var(--ink-3);
+        border-radius: 999px;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--ink);
+      }
+      .cmt-retry:hover { border-color: var(--ink); }
+      .cmt-note.error { color: #b42318; }
+      @media (prefers-color-scheme: dark) {
+        .cmt-note.error { color: #f08a80; }
+      }
+      .cmt-form { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+      .cmt-form input, .cmt-form textarea {
+        font: inherit;
+        font-size: 14px;
+        color: var(--ink);
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px 10px;
+        width: 100%;
+      }
+      .cmt-form textarea { min-height: 64px; resize: vertical; }
+      .cmt-submit {
+        align-self: flex-end;
+        min-height: 36px;
+        padding: 6px 20px;
+        border-radius: 999px;
+        background: var(--accent);
+        color: var(--accent-ink);
+        font-weight: 500;
+      }
+      .cmt-submit:disabled { opacity: 0.55; cursor: default; }
+      @media (max-width: 480px) {
+        .cmt-panel { padding-left: 12px; }
+      }
+
+      .track:hover { background: var(--row-hover); }
+      .track.active { background: var(--row-active); }
+      .track .num {
+        flex: none;
+        width: 26px;
+        text-align: center;
+        color: var(--ink-3);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+        position: relative;
+      }
+      .track.active .num { color: transparent; }
+      .eq {
+        display: none;
+        position: absolute;
+        inset: 0;
+        align-items: flex-end;
+        justify-content: center;
+        gap: 2.5px;
+        padding-bottom: 3px;
+      }
+      .track.active .eq { display: flex; }
+      .eq i {
+        width: 3px;
+        background: var(--accent);
+        border-radius: 1px;
+        height: 5px;
+      }
+      .track.playing .eq i { animation: eq 0.9s ease-in-out infinite; }
+      .track.playing .eq i:nth-child(2) { animation-delay: 0.25s; }
+      .track.playing .eq i:nth-child(3) { animation-delay: 0.5s; }
+      @keyframes eq {
+        0%, 100% { height: 5px; }
+        50% { height: 14px; }
+      }
+      .track .body { flex: 1 1 auto; min-width: 0; }
+      .track .name {
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .track.active .name { color: var(--accent); }
+      .track .sub {
+        color: var(--ink-3);
+        font-size: 12px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .track .dur {
+        flex: none;
+        color: var(--ink-2);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      @media (max-width: 480px) {
+        .track { gap: 2px; padding-left: 6px; padding-right: 6px; }
+      }
+
+      /* ---------- Player bar ---------- */
+      .player {
+        position: fixed;
+        left: 0; right: 0; bottom: 0;
+        background: var(--player-bg);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        box-shadow: var(--shadow);
+        padding-bottom: env(safe-area-inset-bottom);
+        z-index: 10;
+      }
+      .player-inner {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 12px 20px 14px;
+      }
+      .now {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 14px;
+        margin-bottom: 4px;
+      }
+      .now-name {
+        font-weight: 700;
+        font-size: 15px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .now-name.idle { color: var(--ink-3); font-weight: 500; }
+      .now-count {
+        flex: none;
+        color: var(--ink-3);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+      .play-status {
+        color: var(--ink-2);
+        font-size: 12.5px;
+        line-height: 1.5;
+        margin: 0 0 4px;
+      }
+      .play-status.error { color: #b42318; }
+      @media (prefers-color-scheme: dark) {
+        .play-status.error { color: #f08a80; }
+      }
+      .seek-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .time {
+        flex: none;
+        width: 40px;
+        color: var(--ink-2);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+      .time.right { text-align: right; }
+      input[type="range"].seek {
+        flex: 1 1 auto;
+        -webkit-appearance: none;
+        appearance: none;
+        height: 28px;
+        background: transparent;
+        cursor: pointer;
+        margin: 0;
+      }
+      input[type="range"].seek::-webkit-slider-runnable-track {
+        height: 4px;
+        border-radius: 2px;
+        background: linear-gradient(to right, var(--accent) 0%, var(--accent) var(--fill, 0%), var(--track-bg) var(--fill, 0%), var(--track-bg) 100%);
+      }
+      input[type="range"].seek::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 14px; height: 14px;
+        border-radius: 50%;
+        background: var(--accent);
+        margin-top: -5px;
+        border: none;
+      }
+      input[type="range"].seek::-moz-range-track {
+        height: 4px; border-radius: 2px; background: var(--track-bg);
+      }
+      input[type="range"].seek::-moz-range-progress {
+        height: 4px; border-radius: 2px; background: var(--accent);
+      }
+      input[type="range"].seek::-moz-range-thumb {
+        width: 14px; height: 14px; border-radius: 50%;
+        background: var(--accent); border: none;
+      }
+      input[type="range"].seek:disabled { cursor: default; opacity: 0.5; }
+      .controls {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        margin-top: 2px;
+      }
+      .ctl {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px; height: 44px;
+        border-radius: 50%;
+        color: var(--ink);
+      }
+      .ctl:hover { background: var(--row-hover); }
+      .ctl:disabled { color: var(--ink-3); cursor: default; background: none; }
+      .ctl svg { width: 22px; height: 22px; }
+      .ctl.main {
+        width: 52px; height: 52px;
+        background: var(--accent);
+        color: var(--accent-ink);
+      }
+      .ctl.main:hover { background: var(--accent); opacity: 0.9; }
+      .ctl.main:disabled { background: var(--track-bg); color: var(--ink-3); opacity: 1; }
+      .ctl.main svg { width: 24px; height: 24px; }
+
+      /* ---------- Volume ---------- */
+      .vol-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 2px;
+      }
+      .vol-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 36px; height: 36px;
+        border-radius: 50%;
+        color: var(--ink-2);
+      }
+      .vol-btn:hover { background: var(--row-hover); color: var(--ink); }
+      .vol-btn svg { width: 20px; height: 20px; }
+      input[type="range"].vol {
+        width: 150px;
+        -webkit-appearance: none;
+        appearance: none;
+        height: 28px;
+        background: transparent;
+        cursor: pointer;
+        margin: 0;
+      }
+      input[type="range"].vol::-webkit-slider-runnable-track {
+        height: 4px;
+        border-radius: 2px;
+        background: linear-gradient(to right, var(--accent) 0%, var(--accent) var(--fill, 100%), var(--track-bg) var(--fill, 100%), var(--track-bg) 100%);
+      }
+      input[type="range"].vol::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 12px; height: 12px;
+        border-radius: 50%;
+        background: var(--accent);
+        margin-top: -4px;
+        border: none;
+      }
+      input[type="range"].vol::-moz-range-track {
+        height: 4px; border-radius: 2px; background: var(--track-bg);
+      }
+      input[type="range"].vol::-moz-range-progress {
+        height: 4px; border-radius: 2px; background: var(--accent);
+      }
+      input[type="range"].vol::-moz-range-thumb {
+        width: 12px; height: 12px; border-radius: 50%;
+        background: var(--accent); border: none;
+      }
+      .vol-pct {
+        width: 36px;
+        color: var(--ink-3);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      @media (max-width: 480px) {
+        .wrap { padding: 22px 14px 32px; }
+        h1 { font-size: 21px; }
+        .player-inner { padding: 10px 14px 12px; }
+        body { padding-bottom: 182px; }
+        input[type="range"].vol { width: 120px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .track.playing .eq i, .spinner, .refresh-btn.spinning svg, .dl-spin { animation: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div>
+          <h1>wheletone playlist</h1>
+          <p class="meta" id="meta">読み込み中…</p>
+        </div>
+        <button class="refresh-btn" id="refreshBtn" type="button" aria-label="曲一覧を更新">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          更新
+        </button>
+      </header>
+
+      <main id="main">
+        <div class="state" id="loadingState">
+          <div class="spinner" aria-hidden="true"></div>
+          <div class="big">曲を読み込んでいます</div>
+        </div>
+      </main>
+    </div>
+
+    <div class="player" role="region" aria-label="プレイヤー">
+      <div class="player-inner">
+        <div class="now">
+          <div class="now-name idle" id="nowName">曲を選んでください</div>
+          <div class="now-count" id="nowCount"></div>
+        </div>
+        <div class="play-status" id="playStatus" hidden></div>
+        <div class="seek-row">
+          <span class="time" id="curTime">0:00</span>
+          <input class="seek" id="seek" type="range" min="0" max="1000" value="0" step="1" disabled aria-label="再生位置" />
+          <span class="time right" id="totTime">0:00</span>
+        </div>
+        <div class="controls">
+          <button class="ctl" id="prevBtn" type="button" disabled aria-label="前の曲">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg>
+          </button>
+          <button class="ctl main" id="playBtn" type="button" disabled aria-label="再生">
+            <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            <svg id="pauseIcon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="display:none"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+          </button>
+          <button class="ctl" id="nextBtn" type="button" disabled aria-label="次の曲">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg>
+          </button>
+        </div>
+        <div class="vol-row">
+          <button class="vol-btn" id="muteBtn" type="button" aria-label="ミュート">
+            <svg id="volIcon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M16.5 8.6a4.5 4.5 0 0 1 0 6.8l-1-1.2a3.2 3.2 0 0 0 0-4.4l1-1.2z"/><path d="M18.6 6a8 8 0 0 1 0 12l-1-1.2a6.6 6.6 0 0 0 0-9.6l1-1.2z"/></svg>
+            <svg id="muteIcon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="display:none"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M16 9.2l5 5.6M21 9.2l-5 5.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>
+          </button>
+          <input class="vol" id="volSlider" type="range" min="0" max="100" value="100" step="1" aria-label="音量" />
+          <span class="vol-pct" id="volPct">100%</span>
+        </div>
+      </div>
+    </div>
+
+    <audio id="audio" preload="metadata"></audio>
+
+    <script>
+      (function () {
+        "use strict";
+
+        var API_KEY = "AIzaSyCRl3Xoa5BdiioDJsqCWEZx0R5S5e1P8qs";
+        var FOLDER_ID = "1mpBUVadO3h4o_j42EgQgcRQ-VfTi5Qt0";
+        var AUDIO_EXTS = ["mp3", "wav", "m4a", "flac", "ogg", "oga", "aac", "opus", "aif", "aiff", "webm"];
+
+        var audio = document.getElementById("audio");
+        var main = document.getElementById("main");
+        var metaEl = document.getElementById("meta");
+        var refreshBtn = document.getElementById("refreshBtn");
+        var nowName = document.getElementById("nowName");
+        var nowCount = document.getElementById("nowCount");
+        var curTimeEl = document.getElementById("curTime");
+        var totTimeEl = document.getElementById("totTime");
+        var seek = document.getElementById("seek");
+        var playBtn = document.getElementById("playBtn");
+        var prevBtn = document.getElementById("prevBtn");
+        var nextBtn = document.getElementById("nextBtn");
+        var playIcon = document.getElementById("playIcon");
+        var pauseIcon = document.getElementById("pauseIcon");
+        var volSlider = document.getElementById("volSlider");
+        var volPct = document.getElementById("volPct");
+        var muteBtn = document.getElementById("muteBtn");
+        var volIcon = document.getElementById("volIcon");
+        var muteIcon = document.getElementById("muteIcon");
+        var playStatus = document.getElementById("playStatus");
+
+        var tracks = [];        // {id, name, title, ext, size, duration, rowEl, durEl, blobUrl}
+        var current = -1;
+        var seeking = false;
+        var loadToken = 0;      // increments per reload; stale duration probes check it
+
+        function streamUrl(id) {
+          return "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) +
+                 "?alt=media&key=" + encodeURIComponent(API_KEY);
+        }
+
+        /* Listening copies: an AAC (.m4a) version of each track is hosted
+           next to this page (audio/<fileId>.m4a) and is the primary
+           playback source; the Drive WAV remains the master and the
+           download source. Availability is probed once per list load. */
+        function aacUrl(id) {
+          return "audio/" + encodeURIComponent(id) + ".m4a";
+        }
+
+        function probeAacAll(token) {
+          var i = 0;
+          function step() {
+            if (token !== loadToken) return;
+            if (i >= tracks.length) return;
+            var t = tracks[i];
+            i++;
+            fetch(aacUrl(t.id), { headers: { Range: "bytes=0-0" }, cache: "no-store" })
+              .then(function (res) { t.aac = (res.status === 206 || res.ok); step(); })
+              .catch(function () { t.aac = false; step(); });
+          }
+          step();
+        }
+
+        function fmtTime(sec) {
+          if (sec == null || !isFinite(sec) || sec < 0) return "--:--";
+          sec = Math.floor(sec);
+          var h = Math.floor(sec / 3600);
+          var m = Math.floor((sec % 3600) / 60);
+          var s = sec % 60;
+          var ss = (s < 10 ? "0" : "") + s;
+          if (h > 0) return h + ":" + (m < 10 ? "0" : "") + m + ":" + ss;
+          return m + ":" + ss;
+        }
+
+        function fmtSize(bytes) {
+          if (bytes == null) return "";
+          var n = Number(bytes);
+          if (!isFinite(n)) return "";
+          if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + " MB";
+          if (n >= 1024) return Math.round(n / 1024) + " KB";
+          return n + " B";
+        }
+
+        function isAudio(file) {
+          if (file.mimeType && file.mimeType.indexOf("audio/") === 0) return true;
+          var m = /\.([a-z0-9]+)$/i.exec(file.name || "");
+          return !!m && AUDIO_EXTS.indexOf(m[1].toLowerCase()) !== -1;
+        }
+
+        function splitName(name) {
+          var m = /^(.*)\.([a-z0-9]+)$/i.exec(name || "");
+          if (m && AUDIO_EXTS.indexOf(m[2].toLowerCase()) !== -1) {
+            return { title: m[1], ext: m[2].toUpperCase() };
+          }
+          return { title: name || "", ext: "" };
+        }
+
+        /* ---------- Drive API ---------- */
+        /* The list request can fail at the network level in some in-app
+           browsers even when the API itself is healthy, so it is tried
+           over three transports: fetch, XMLHttpRequest, then JSONP
+           (a <script> load, which is not subject to fetch/XHR blocking). */
+        function transportError() {
+          var e = new Error("network");
+          e.transport = true;
+          return e;
+        }
+
+        function viaFetch(url) {
+          var sent;
+          try { sent = fetch(url); } catch (e) { return Promise.reject(transportError()); }
+          return sent.then(function (res) {
+            return res.json().then(function (data) {
+              if (!res.ok) {
+                var msg = (data && data.error && data.error.message) || ("HTTP " + res.status);
+                throw new Error(msg);
+              }
+              return data;
+            }, function () {
+              if (!res.ok) throw new Error("HTTP " + res.status);
+              throw transportError();
+            });
+          }, function () { throw transportError(); });
+        }
+
+        function viaXhr(url) {
+          return new Promise(function (resolve, reject) {
+            var xhr = new XMLHttpRequest();
+            xhr.open("GET", url, true);
+            xhr.timeout = 20000;
+            xhr.onload = function () {
+              var data = null;
+              try { data = JSON.parse(xhr.responseText); } catch (e) { /* not JSON */ }
+              if (xhr.status >= 200 && xhr.status < 300 && data) { resolve(data); return; }
+              if (!xhr.status) { reject(transportError()); return; }
+              var msg = (data && data.error && data.error.message) || ("HTTP " + xhr.status);
+              reject(new Error(msg));
+            };
+            xhr.onerror = function () { reject(transportError()); };
+            xhr.ontimeout = function () { reject(transportError()); };
+            xhr.send();
+          });
+        }
+
+        var jsonpCounter = 0;
+        function viaJsonp(url) {
+          return new Promise(function (resolve, reject) {
+            var name = "__driveCb" + (++jsonpCounter) + "_" + Date.now();
+            var script = document.createElement("script");
+            var timer = setTimeout(function () { cleanup(); reject(transportError()); }, 20000);
+            function cleanup() {
+              clearTimeout(timer);
+              try { delete window[name]; } catch (e) { window[name] = undefined; }
+              if (script.parentNode) script.parentNode.removeChild(script);
+            }
+            window[name] = function (data) { cleanup(); resolve(data); };
+            script.onerror = function () { cleanup(); reject(transportError()); };
+            script.src = url + "&callback=" + encodeURIComponent(name);
+            document.head.appendChild(script);
+          });
+        }
+
+        function requestPage(url) {
+          return viaFetch(url).catch(function (err) {
+            if (!err || !err.transport) throw err;
+            return viaXhr(url).catch(function (err2) {
+              if (!err2 || !err2.transport) throw err2;
+              return viaJsonp(url);
+            });
+          });
+        }
+
+        function fetchPage(pageToken) {
+          var q = "'" + FOLDER_ID + "' in parents and trashed = false";
+          var url = "https://www.googleapis.com/drive/v3/files?q=" + encodeURIComponent(q) +
+            "&key=" + encodeURIComponent(API_KEY) +
+            "&fields=" + encodeURIComponent("nextPageToken,files(id,name,mimeType,size,modifiedTime)") +
+            "&orderBy=name&pageSize=1000" +
+            (pageToken ? "&pageToken=" + encodeURIComponent(pageToken) : "");
+          return requestPage(url).then(function (data) {
+            if (data && data.error) {
+              throw new Error(data.error.message || "Drive API error");
+            }
+            return data;
+          });
+        }
+
+        function fetchAll() {
+          var all = [];
+          function next(token) {
+            return fetchPage(token).then(function (data) {
+              all = all.concat(data.files || []);
+              if (data.nextPageToken) return next(data.nextPageToken);
+              return all;
+            });
+          }
+          return next(null);
+        }
+
+        /* ---------- Rendering ---------- */
+        function showState(kind, detail) {
+          main.innerHTML = "";
+          var box = document.createElement("div");
+          box.className = "state";
+          if (kind === "loading") {
+            var sp = document.createElement("div");
+            sp.className = "spinner";
+            box.appendChild(sp);
+            var b = document.createElement("div");
+            b.className = "big";
+            b.textContent = "曲を読み込んでいます";
+            box.appendChild(b);
+          } else if (kind === "empty") {
+            var b2 = document.createElement("div");
+            b2.className = "big";
+            b2.textContent = "まだ曲が入っていません";
+            box.appendChild(b2);
+            var d = document.createElement("div");
+            d.textContent = "Driveの「wheletone playlist」フォルダに音声ファイルを入れると、ここに表示されます。";
+            box.appendChild(d);
+          } else if (kind === "error") {
+            var b3 = document.createElement("div");
+            b3.className = "big";
+            b3.textContent = "読み込みに失敗しました";
+            box.appendChild(b3);
+            if (detail) {
+              var d2 = document.createElement("div");
+              d2.className = "detail";
+              d2.textContent = detail;
+              box.appendChild(d2);
+            }
+            var btn = document.createElement("button");
+            btn.className = "retry-btn";
+            btn.type = "button";
+            btn.textContent = "再試行";
+            btn.addEventListener("click", load);
+            box.appendChild(btn);
+          }
+          main.appendChild(box);
+        }
+
+        function renderList() {
+          main.innerHTML = "";
+          var ol = document.createElement("ol");
+          ol.className = "tracks";
+          tracks.forEach(function (t, i) {
+            var li = document.createElement("li");
+            var btn = document.createElement("div");
+            btn.className = "track";
+            var rowBtn = document.createElement("button");
+            rowBtn.className = "track-main";
+            rowBtn.type = "button";
+            rowBtn.setAttribute("aria-label", t.name + " を再生");
+
+            var num = document.createElement("span");
+            num.className = "num";
+            num.textContent = String(i + 1);
+            var eq = document.createElement("span");
+            eq.className = "eq";
+            eq.setAttribute("aria-hidden", "true");
+            eq.innerHTML = "<i></i><i></i><i></i>";
+            num.appendChild(eq);
+
+            var body = document.createElement("span");
+            body.className = "body";
+            var nm = document.createElement("div");
+            nm.className = "name";
+            nm.textContent = t.title;
+            nm.title = t.name;
+            var sub = document.createElement("div");
+            sub.className = "sub";
+            var parts = [];
+            if (t.ext) parts.push(t.ext);
+            var sz = fmtSize(t.size);
+            if (sz) parts.push(sz);
+            sub.textContent = parts.join(" ・ ");
+            body.appendChild(nm);
+            if (parts.length) body.appendChild(sub);
+
+            var dur = document.createElement("span");
+            dur.className = "dur";
+            dur.textContent = "--:--";
+
+            rowBtn.appendChild(num);
+            rowBtn.appendChild(body);
+            rowBtn.appendChild(dur);
+            rowBtn.addEventListener("click", function () {
+              if (current === i) { togglePlay(); }
+              else { playIndex(i); }
+            });
+            btn.appendChild(rowBtn);
+
+            var cmt = document.createElement("button");
+            cmt.className = "cmt-btn";
+            cmt.type = "button";
+            cmt.setAttribute("aria-label", t.name + " のコメント");
+            cmt.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>';
+            var cmtCount = document.createElement("span");
+            cmtCount.textContent = "";
+            cmt.appendChild(cmtCount);
+            t.countEl = cmtCount;
+            cmt.addEventListener("click", function () { toggleCommentPanel(t); });
+            btn.appendChild(cmt);
+
+            var dl = document.createElement("button");
+            dl.className = "dl-btn";
+            dl.type = "button";
+            dl.setAttribute("aria-label", t.name + " をダウンロード");
+            dl.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M6.5 10.5 12 16l5.5-5.5"/><path d="M4 20h16"/></svg>';
+            dl.addEventListener("click", function () { downloadTrack(t, dl); });
+            btn.appendChild(dl);
+
+            t.rowEl = btn;
+            t.durEl = dur;
+            li.appendChild(btn);
+            li.appendChild(createCommentPanel(t));
+            ol.appendChild(li);
+          });
+          main.appendChild(ol);
+        }
+
+        function updateMeta() {
+          if (!tracks.length) { metaEl.textContent = "0曲"; return; }
+          var total = 0, known = true;
+          tracks.forEach(function (t) {
+            if (t.duration != null) total += t.duration; else known = false;
+          });
+          metaEl.textContent = tracks.length + "曲" + (known ? " ・ 合計 " + fmtTime(total) : "");
+        }
+
+        /* Duration probing: one lightweight metadata load per file, in order. */
+        function probeDurations(token) {
+          var i = 0;
+          function step() {
+            if (token !== loadToken) return;
+            while (i < tracks.length && tracks[i].duration != null) i++;
+            if (i >= tracks.length) { updateMeta(); return; }
+            var t = tracks[i];
+            i++;
+            var probe = new Audio();
+            probe.preload = "metadata";
+            var done = false;
+            var finish = function () {
+              if (done) return;
+              done = true;
+              probe.removeAttribute("src");
+              step();
+            };
+            probe.addEventListener("loadedmetadata", function () {
+              if (isFinite(probe.duration)) {
+                t.duration = probe.duration;
+                if (t.durEl) t.durEl.textContent = fmtTime(t.duration);
+                updateMeta();
+              }
+              finish();
+            });
+            probe.addEventListener("error", function () {
+              /* The browser could not decode this file at all (e.g. float
+                 WAV in Safari): read just the WAV header and derive the
+                 duration from the byte rate instead. */
+              probeHeaderDuration(t, finish);
+            });
+            setTimeout(function () { if (!done) probeHeaderDuration(t, finish); }, 15000);
+            setTimeout(finish, 45000);
+            probe.src = streamUrl(t.id);
+          }
+          step();
+        }
+
+        function probeHeaderDuration(t, done) {
+          var fetched;
+          try {
+            fetched = fetch(streamUrl(t.id), { headers: { Range: "bytes=0-65535" } });
+          } catch (e) { done(); return; }
+          if (!fetched || !fetched.then) { done(); return; }
+          fetched.then(function (res) {
+            if (res.status !== 206) {
+              /* Range ignored: do not download the whole file just for a duration */
+              if (res.body && res.body.cancel) { try { res.body.cancel(); } catch (e) {} }
+              done();
+              return;
+            }
+            res.arrayBuffer().then(function (buf) {
+              var d = wavDurationFromHeader(buf, t.size);
+              if (d != null && isFinite(d)) {
+                t.duration = d;
+                if (t.durEl) t.durEl.textContent = fmtTime(d);
+                updateMeta();
+              }
+              done();
+            }, function () { done(); });
+          }, function () { done(); });
+        }
+
+        /* ---------- Comments ---------- */
+        /* Comments are stored in a spreadsheet (written via an Apps
+           Script endpoint). Reads go through the Google Sheets API —
+           the same googleapis.com fetch transport as the track list —
+           because Apps Script web apps return an error page instead of
+           executing when the browser is signed in to multiple Google
+           accounts, which silently broke the old JSONP reads on desktop
+           Chrome while phones (single account) kept working. Writes
+           still POST to Apps Script (no-cors) and are confirmed by
+           re-reading through the Sheets API.
+           Sheet layout (sheet "comments", row 1 is the header):
+           A=timestamp, B=fileId, C=trackName, D=author, E=comment. */
+        var COMMENT_ENDPOINT = "https://script.google.com/macros/s/AKfycbzF3sud-DyRVVjU3dIAqZLHUqwPpLTn8dghSmpz8S_VB9O94_lrGKd66DDavkEz11Y/exec";
+        var COMMENTS_SHEET_ID = "1E3shAhLB39J2SofDFo_J81-6j-YJUTaHEnMkztmqodI";
+        var AUTHOR_KEY = "playlist-comment-author";
+        var commentsCache = null;     /* fileId -> [{timestamp, author, comment}] */
+        var commentsInflight = null;  /* shared Promise while a read is running */
+
+        function savedAuthor() {
+          try { return localStorage.getItem(AUTHOR_KEY) || ""; } catch (e) { return ""; }
+        }
+        function saveAuthor(name) {
+          try { localStorage.setItem(AUTHOR_KEY, name); } catch (e) { /* storage unavailable */ }
+        }
+
+        function fetchSheetValuesOnce() {
+          var url = "https://sheets.googleapis.com/v4/spreadsheets/" +
+            encodeURIComponent(COMMENTS_SHEET_ID) +
+            "/values/comments?key=" + encodeURIComponent(API_KEY);
+          return requestPage(url).then(function (data) {
+            if (data && data.error) {
+              throw new Error(data.error.message || "Sheets API error");
+            }
+            return data;
+          });
+        }
+
+        /* One read fetches every comment for every track; callers share
+           the cached result. Retried up to 3 attempts before giving up,
+           so one slow or dropped response does not hide comments that
+           are already saved. Pass force=true to bypass the cache (after
+           a post, or when the track list is reloaded). */
+        function fetchAllComments(force) {
+          if (!force && commentsCache) return Promise.resolve(commentsCache);
+          if (!force && commentsInflight) return commentsInflight;
+          var waits = [2000, 4500];
+          function attempt(n) {
+            return fetchSheetValuesOnce().catch(function (err) {
+              if (n >= waits.length) throw err;
+              return new Promise(function (r) { setTimeout(r, waits[n]); })
+                .then(function () { return attempt(n + 1); });
+            });
+          }
+          var p = attempt(0).then(function (data) {
+            var values = (data && data.values) || [];
+            var map = {};
+            values.slice(1).forEach(function (row) {
+              if (!row) return;
+              var fileId = row[1] == null ? "" : String(row[1]).trim();
+              if (!fileId) return;
+              if (!map[fileId]) map[fileId] = [];
+              map[fileId].push({
+                timestamp: row[0] == null ? "" : String(row[0]),
+                author: row[3] == null ? "" : String(row[3]),
+                comment: row[4] == null ? "" : String(row[4])
+              });
+            });
+            commentsCache = map;
+            if (commentsInflight === p) commentsInflight = null;
+            return map;
+          }).catch(function (err) {
+            if (commentsInflight === p) commentsInflight = null;
+            throw err;
+          });
+          commentsInflight = p;
+          return p;
+        }
+
+        function commentDate(c) {
+          var raw = c.timestamp || c.date || c.createdAt || c.time || "";
+          if (!raw) return "";
+          var d = new Date(raw);
+          if (isNaN(d.getTime())) return String(raw);
+          function pad(n) { return (n < 10 ? "0" : "") + n; }
+          return d.getFullYear() + "/" + pad(d.getMonth() + 1) + "/" + pad(d.getDate()) +
+            " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+        }
+
+        function renderCommentList(t) {
+          var box = t.listEl;
+          if (!box) return;
+          box.innerHTML = "";
+          var list = t.comments || [];
+          if (!list.length) {
+            var empty = document.createElement("div");
+            empty.className = "cmt-empty";
+            empty.textContent = "まだコメントはありません。";
+            box.appendChild(empty);
+            return;
+          }
+          list.forEach(function (c) {
+            var item = document.createElement("div");
+            item.className = "cmt-item";
+            var head = document.createElement("div");
+            head.className = "cmt-head";
+            var author = document.createElement("span");
+            author.className = "cmt-author";
+            author.textContent = c.author || c.name || "名無し";
+            head.appendChild(author);
+            var date = commentDate(c);
+            if (date) {
+              var ds = document.createElement("span");
+              ds.className = "cmt-date";
+              ds.textContent = date;
+              head.appendChild(ds);
+            }
+            var text = document.createElement("div");
+            text.className = "cmt-text";
+            text.textContent = c.comment || c.text || "";
+            item.appendChild(head);
+            item.appendChild(text);
+            box.appendChild(item);
+          });
+        }
+
+        function updateCommentCount(t) {
+          if (t.countEl) t.countEl.textContent = t.commentCount == null ? "" : String(t.commentCount);
+        }
+
+        function loadComments(t, render, force) {
+          return fetchAllComments(force).then(function (map) {
+            var list = map[t.id] || [];
+            t.comments = list;
+            t.commentCount = list.length;
+            updateCommentCount(t);
+            if (render) renderCommentList(t);
+            return list;
+          });
+        }
+
+        function loadCommentCounts() {
+          /* A single Sheets API read covers every track: distribute it
+             to the counts (and keep each track's list ready for its
+             panel). On failure the counts simply stay blank. */
+          return fetchAllComments(false).then(function (map) {
+            tracks.forEach(function (t) {
+              var list = map[t.id] || [];
+              t.comments = list;
+              t.commentCount = list.length;
+              updateCommentCount(t);
+            });
+          }).catch(function () { /* counts stay blank */ });
+        }
+
+        function setCommentNote(t, msg, isError) {
+          if (!t.noteEl) return;
+          t.noteEl.hidden = !msg;
+          t.noteEl.textContent = msg || "";
+          t.noteEl.className = "cmt-note" + (isError ? " error" : "");
+        }
+
+        function loadPanelComments(t) {
+          if (!t.listEl) return;
+          t.listEl.innerHTML = "";
+          var loading = document.createElement("div");
+          loading.className = "cmt-empty";
+          loading.textContent = "読み込み中…";
+          t.listEl.appendChild(loading);
+          loadComments(t, true).then(function () {
+            /* Only a successful read counts as loaded; a failure must
+               stay retryable instead of pinning the panel to the error
+               (or a false "no comments") state until a full reload. */
+            t.commentsLoaded = true;
+          }).catch(function () {
+            if (!t.listEl) return;
+            t.listEl.innerHTML = "";
+            var err = document.createElement("div");
+            err.className = "cmt-empty";
+            err.textContent = "コメントを読み込めませんでした。サーバーの応答が遅れている可能性があります。";
+            t.listEl.appendChild(err);
+            var retry = document.createElement("button");
+            retry.className = "cmt-retry";
+            retry.type = "button";
+            retry.textContent = "再読み込み";
+            retry.addEventListener("click", function () { loadPanelComments(t); });
+            t.listEl.appendChild(retry);
+          });
+        }
+
+        function toggleCommentPanel(t) {
+          var panel = t.panelEl;
+          if (!panel) return;
+          var opening = panel.hidden;
+          panel.hidden = !opening;
+          if (!opening) return;
+          if (!t.commentsLoaded) {
+            loadPanelComments(t);
+          } else if (t.comments) {
+            renderCommentList(t);
+          }
+        }
+
+        function postComment(t, nameInput, textInput, submit) {
+          var author = nameInput.value.trim();
+          var text = textInput.value.trim();
+          if (!text) { setCommentNote(t, "コメントを入力してください。", true); return; }
+          if (author) saveAuthor(author);
+          submit.disabled = true;
+          setCommentNote(t, "送信しています…", false);
+          var body = new URLSearchParams();
+          body.append("fileId", t.id);
+          body.append("trackName", t.name);
+          body.append("author", author);
+          body.append("comment", text);
+          var sent;
+          try {
+            sent = fetch(COMMENT_ENDPOINT, { method: "POST", mode: "no-cors", body: body });
+          } catch (e) { sent = null; }
+          if (!sent) {
+            setCommentNote(t, "送信に失敗しました。通信状況を確認してもう一度お試しください。", true);
+            submit.disabled = false;
+            return;
+          }
+          sent.then(function () {
+            /* The no-cors response is opaque, so wait a moment and
+               confirm the post by re-reading the comment list. */
+            return new Promise(function (r) { setTimeout(r, 2000); });
+          }).then(function () {
+            return loadComments(t, true, true).then(function (list) {
+              var found = list.some(function (c) { return (c.comment || c.text || "") === text; });
+              textInput.value = "";
+              if (found) setCommentNote(t, "投稿しました。", false);
+              else setCommentNote(t, "送信しました。反映まで少し時間がかかる場合があります。", false);
+            }).catch(function () {
+              textInput.value = "";
+              setCommentNote(t, "送信しました。反映の確認はできませんでした。", false);
+            });
+          }).catch(function () {
+            setCommentNote(t, "送信に失敗しました。通信状況を確認してもう一度お試しください。", true);
+          }).then(function () { submit.disabled = false; });
+        }
+
+        function createCommentPanel(t) {
+          var panel = document.createElement("div");
+          panel.className = "cmt-panel";
+          panel.hidden = true;
+
+          var list = document.createElement("div");
+          panel.appendChild(list);
+          t.listEl = list;
+
+          var note = document.createElement("div");
+          note.className = "cmt-note";
+          note.hidden = true;
+          panel.appendChild(note);
+          t.noteEl = note;
+
+          var form = document.createElement("form");
+          form.className = "cmt-form";
+          var nameInput = document.createElement("input");
+          nameInput.type = "text";
+          nameInput.placeholder = "名前";
+          nameInput.maxLength = 50;
+          nameInput.value = savedAuthor();
+          nameInput.setAttribute("aria-label", "名前");
+          var textInput = document.createElement("textarea");
+          textInput.placeholder = "コメントを書く";
+          textInput.maxLength = 1000;
+          textInput.setAttribute("aria-label", "コメント");
+          var submit = document.createElement("button");
+          submit.className = "cmt-submit";
+          submit.type = "submit";
+          submit.textContent = "投稿";
+          form.appendChild(nameInput);
+          form.appendChild(textInput);
+          form.appendChild(submit);
+          form.addEventListener("submit", function (ev) {
+            ev.preventDefault();
+            postComment(t, nameInput, textInput, submit);
+          });
+          panel.appendChild(form);
+
+          t.panelEl = panel;
+          return panel;
+        }
+
+        /* ---------- Download ---------- */
+        /* Fetch the file through the same Drive media endpoint used for
+           playback and save it under its original name. If the fetch is
+           blocked, fall back to Drive's download endpoint in a new tab. */
+        function downloadTrack(t, btn) {
+          if (btn.disabled) return;
+          var original = btn.innerHTML;
+          btn.disabled = true;
+          btn.setAttribute("aria-label", t.name + " をダウンロード中");
+          btn.innerHTML = '<span class="dl-spin" aria-hidden="true"></span>';
+          function finish() {
+            btn.disabled = false;
+            btn.setAttribute("aria-label", t.name + " をダウンロード");
+            btn.innerHTML = original;
+          }
+          function fallback() {
+            var a = document.createElement("a");
+            a.href = "https://drive.google.com/uc?export=download&id=" + encodeURIComponent(t.id);
+            a.target = "_blank";
+            a.rel = "noopener";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          }
+          var fetched;
+          try { fetched = fetch(streamUrl(t.id)); } catch (e) { fetched = null; }
+          if (!fetched) { fallback(); finish(); return; }
+          fetched.then(function (res) {
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            return res.blob();
+          }).then(function (blob) {
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement("a");
+            a.href = url;
+            a.download = t.name;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+            finish();
+          }).catch(function () {
+            fallback();
+            finish();
+          });
+        }
+
+        /* ---------- Playback status ---------- */
+        function setPlayStatus(msg, isError) {
+          if (!msg) {
+            playStatus.hidden = true;
+            playStatus.textContent = "";
+            playStatus.className = "play-status";
+            return;
+          }
+          playStatus.hidden = false;
+          playStatus.textContent = msg;
+          playStatus.className = "play-status" + (isError ? " error" : "");
+        }
+
+        /* ---------- WAV conversion fallback ----------
+           Some browsers (notably Safari / iPhone) cannot decode 32-bit
+           float WAV or 24-bit PCM WAV, which DAWs commonly export. When
+           direct playback of the Drive stream fails, the file is fetched,
+           converted to standard 16-bit PCM WAV in the browser, and played
+           from a blob URL instead. The converted URL is cached per track
+           for the rest of the session. */
+        var converting = {};   // fileId -> Promise<blobUrl>
+
+        function parseWavChunks(view) {
+          function cc(off) {
+            return String.fromCharCode(
+              view.getUint8(off), view.getUint8(off + 1),
+              view.getUint8(off + 2), view.getUint8(off + 3));
+          }
+          if (view.byteLength < 12 || cc(0) !== "RIFF" || cc(8) !== "WAVE") return null;
+          var fmt = null, dataOff = -1, dataSize = 0;
+          var off = 12;
+          while (off + 8 <= view.byteLength) {
+            var id = cc(off);
+            var size = view.getUint32(off + 4, true);
+            var start = off + 8;
+            if (start > view.byteLength) break;
+            if (id === "fmt " && size >= 16) {
+              var audioFormat = view.getUint16(start, true);
+              if (audioFormat === 65534 && size >= 40) {
+                /* WAVE_FORMAT_EXTENSIBLE: real format is the SubFormat GUID's first field */
+                audioFormat = view.getUint16(start + 24, true);
+              }
+              fmt = {
+                format: audioFormat,
+                channels: view.getUint16(start + 2, true),
+                sampleRate: view.getUint32(start + 4, true),
+                byteRate: view.getUint32(start + 8, true),
+                bits: view.getUint16(start + 14, true)
+              };
+            } else if (id === "data") {
+              dataOff = start;
+              dataSize = size;
+              if (fmt) break;
+            }
+            if (size === 0 && id !== "data") break;
+            off = start + size + (size & 1);
+          }
+          if (!fmt) return null;
+          return { fmt: fmt, dataOff: dataOff, dataSize: dataSize };
+        }
+
+        /* Duration from a header-only read: data length (declared chunk
+           size, or the file size minus the data offset) / byte rate. */
+        function wavDurationFromHeader(buf, fileSize) {
+          var parsed = parseWavChunks(new DataView(buf));
+          if (!parsed || parsed.dataOff < 0 || !parsed.fmt.byteRate) return null;
+          var len = parsed.dataSize;
+          if (!len || parsed.dataOff + len > Number(fileSize)) {
+            len = Number(fileSize) - parsed.dataOff;
+          }
+          if (!isFinite(len) || len <= 0) return null;
+          return len / parsed.fmt.byteRate;
+        }
+
+        function convertWavBuffer(buf) {
+          var view = new DataView(buf);
+          var parsed = parseWavChunks(view);
+          if (!parsed || parsed.dataOff < 0) return null;
+          var fmt = parsed.fmt;
+          var dataLen = Math.min(parsed.dataSize || 0, view.byteLength - parsed.dataOff);
+          if (!dataLen) dataLen = view.byteLength - parsed.dataOff;
+          var bytesPerSample;
+          if (fmt.format === 3) {           /* IEEE float */
+            if (fmt.bits !== 32 && fmt.bits !== 64) return null;
+            bytesPerSample = fmt.bits / 8;
+          } else if (fmt.format === 1) {    /* PCM */
+            if (fmt.bits !== 8 && fmt.bits !== 16 && fmt.bits !== 24 && fmt.bits !== 32) return null;
+            if (fmt.bits === 16) return null; /* already in the universally playable form */
+            bytesPerSample = fmt.bits / 8;
+          } else {
+            return null;
+          }
+          if (!fmt.channels || !fmt.sampleRate) return null;
+          var frames = Math.floor(dataLen / (fmt.channels * bytesPerSample));
+          if (!frames) return null;
+          var outBytes = 44 + frames * fmt.channels * 2;
+          var out = new DataView(new ArrayBuffer(outBytes));
+          function writeStr(o, s) {
+            for (var k = 0; k < s.length; k++) out.setUint8(o + k, s.charCodeAt(k));
+          }
+          writeStr(0, "RIFF");
+          out.setUint32(4, outBytes - 8, true);
+          writeStr(8, "WAVE");
+          writeStr(12, "fmt ");
+          out.setUint32(16, 16, true);
+          out.setUint16(20, 1, true);
+          out.setUint16(22, fmt.channels, true);
+          out.setUint32(24, fmt.sampleRate, true);
+          out.setUint32(28, fmt.sampleRate * fmt.channels * 2, true);
+          out.setUint16(32, fmt.channels * 2, true);
+          out.setUint16(34, 16, true);
+          writeStr(36, "data");
+          out.setUint32(40, outBytes - 44, true);
+          var totalSamples = frames * fmt.channels;
+          var outSamples = new Int16Array(out.buffer, 44, totalSamples);
+          var s, v;
+          /* Fast paths read samples through typed arrays. Going through
+             DataView sample by sample is orders of magnitude slower:
+             a full song is millions of samples, and on a phone the old
+             loop froze the tab long enough for the conversion to be
+             abandoned before it ever finished. */
+          if (fmt.format === 3 && fmt.bits === 32 && parsed.dataOff % 4 === 0) {
+            var f32 = new Float32Array(buf, parsed.dataOff, totalSamples);
+            for (s = 0; s < totalSamples; s++) {
+              v = f32[s];
+              if (!isFinite(v)) v = 0;
+              else if (v > 1) v = 1; else if (v < -1) v = -1;
+              outSamples[s] = Math.round(v * 32767);
+            }
+          } else if (fmt.format === 3 && fmt.bits === 64 && parsed.dataOff % 8 === 0) {
+            var f64 = new Float64Array(buf, parsed.dataOff, totalSamples);
+            for (s = 0; s < totalSamples; s++) {
+              v = f64[s];
+              if (!isFinite(v)) v = 0;
+              else if (v > 1) v = 1; else if (v < -1) v = -1;
+              outSamples[s] = Math.round(v * 32767);
+            }
+          } else if (fmt.format === 1 && fmt.bits === 32 && parsed.dataOff % 4 === 0) {
+            var i32 = new Int32Array(buf, parsed.dataOff, totalSamples);
+            for (s = 0; s < totalSamples; s++) {
+              outSamples[s] = i32[s] >> 16; /* keep the top 16 bits */
+            }
+          } else if (fmt.format === 1 && fmt.bits === 8) {
+            var u8 = new Uint8Array(buf, parsed.dataOff, totalSamples);
+            for (s = 0; s < totalSamples; s++) {
+              outSamples[s] = Math.round(((u8[s] - 128) / 128) * 32767);
+            }
+          } else if (fmt.format === 1 && fmt.bits === 24) {
+            var bytes24 = new Uint8Array(buf, parsed.dataOff, totalSamples * 3);
+            for (s = 0; s < totalSamples; s++) {
+              var b24 = bytes24[s * 3] | (bytes24[s * 3 + 1] << 8) | (bytes24[s * 3 + 2] << 16);
+              if (b24 & 0x800000) b24 -= 0x1000000;
+              outSamples[s] = Math.round((b24 / 8388608) * 32767);
+            }
+          } else {
+            /* Unaligned data offset: original DataView path */
+            var o = 44;
+            for (s = 0; s < totalSamples; s++) {
+              var pos = parsed.dataOff + s * bytesPerSample;
+              if (fmt.format === 3) {
+                v = fmt.bits === 32 ? view.getFloat32(pos, true) : view.getFloat64(pos, true);
+              } else if (fmt.bits === 8) {
+                v = (view.getUint8(pos) - 128) / 128;
+              } else if (fmt.bits === 24) {
+                var b = view.getUint8(pos) | (view.getUint8(pos + 1) << 8) | (view.getUint8(pos + 2) << 16);
+                if (b & 0x800000) b -= 0x1000000;
+                v = b / 8388608;
+              } else { /* 32-bit PCM */
+                v = view.getInt32(pos, true) / 2147483648;
+              }
+              if (!isFinite(v)) v = 0;
+              if (v > 1) v = 1; else if (v < -1) v = -1;
+              out.setInt16(o, Math.round(v * 32767), true);
+              o += 2;
+            }
+          }
+          return new Blob([out.buffer], { type: "audio/wav" });
+        }
+
+        /* Download the whole file as an ArrayBuffer. XMLHttpRequest is
+           the primary transport: its arraybuffer mode works in every
+           WebKit version and reports progress, while reading a fetch
+           response through a stream reader is unreliable for tens of
+           megabytes in older Safari and some in-app browsers (the read
+           fails partway and surfaces as a generic network error).
+           fetch without a stream reader is the fallback transport, and
+           the whole download is retried once before giving up. */
+        function fetchBufferXhr(url, onProgress) {
+          return new Promise(function (resolve, reject) {
+            var xhr = new XMLHttpRequest();
+            xhr.open("GET", url, true);
+            xhr.responseType = "arraybuffer";
+            xhr.timeout = 300000;
+            xhr.onprogress = function (ev) {
+              if (onProgress) onProgress(ev.loaded, ev.lengthComputable ? ev.total : 0);
+            };
+            xhr.onload = function () {
+              if (xhr.status >= 200 && xhr.status < 300 && xhr.response) { resolve(xhr.response); return; }
+              if (!xhr.status) { reject(transportError()); return; }
+              reject(new Error("HTTP " + xhr.status));
+            };
+            xhr.onerror = function () { reject(transportError()); };
+            xhr.ontimeout = function () { reject(transportError()); };
+            xhr.send();
+          });
+        }
+
+        function fetchBufferFetch(url) {
+          var sent;
+          try { sent = fetch(url, { cache: "no-store" }); } catch (e) { return Promise.reject(transportError()); }
+          return sent.then(function (res) {
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            return res.arrayBuffer();
+          }, function () { throw transportError(); });
+        }
+
+        function fetchTrackBuffer(t) {
+          function progress(loaded, total) {
+            var tot = total || Number(t.size) || 0;
+            if (tot > 0 && current >= 0 && tracks[current] === t) {
+              setPlayStatus("曲を読み込んでいます… " + Math.min(100, Math.round((loaded / tot) * 100)) + "%", false);
+            }
+          }
+          return fetchBufferXhr(streamUrl(t.id), progress).catch(function (err) {
+            /* A 4xx from the API will not heal by switching transport;
+               anything else (network-level failure) gets the fetch try. */
+            if (err && !err.transport && /^HTTP 4/.test(err.message || "")) throw err;
+            return fetchBufferFetch(streamUrl(t.id));
+          });
+        }
+
+        /* The fallback exists because the media element could not load
+           the remote URL at all — in-app browsers (WKWebView) can reject
+           the Drive media response even for a perfectly playable file,
+           while fetch/XHR of the same URL works. So when the downloaded
+           file is already in a universally playable form (16-bit or
+           8-bit PCM WAV), wrap the bytes as a blob as-is instead of
+           "converting": only float / 24-bit / 32-bit files are converted. */
+        function playableBlob(buf) {
+          var parsed = parseWavChunks(new DataView(buf));
+          if (parsed && parsed.fmt.format === 1 && (parsed.fmt.bits === 16 || parsed.fmt.bits === 8)) {
+            return new Blob([buf], { type: "audio/wav" });
+          }
+          return convertWavBuffer(buf);
+        }
+
+        function convertTrack(t) {
+          if (t.blobUrl) return Promise.resolve(t.blobUrl);
+          if (converting[t.id]) return converting[t.id];
+          function attempt(n) {
+            return fetchTrackBuffer(t).then(function (buf) {
+              if (current >= 0 && tracks[current] === t) {
+                setPlayStatus("再生できる形式に変換しています…", false);
+              }
+              var blob = playableBlob(buf);
+              if (!blob) throw new Error("unsupported format");
+              var url = URL.createObjectURL(blob);
+              t.blobUrl = url;
+              return url;
+            }).catch(function (err) {
+              if (err && err.message === "unsupported format") throw err;
+              if (n < 1) {
+                if (current >= 0 && tracks[current] === t) {
+                  setPlayStatus("読み込みに失敗したため、再試行しています…", false);
+                }
+                return new Promise(function (r) { setTimeout(r, 1500); }).then(function () { return attempt(n + 1); });
+              }
+              throw err;
+            });
+          }
+          var p = attempt(0);
+          converting[t.id] = p;
+          p.catch(function () { delete converting[t.id]; });
+          return p;
+        }
+
+        /* Browsers on the Apple media stack (every browser on iOS, and
+           Safari on macOS) cannot decode float / 24-bit / 32-bit WAV.
+           For those, read just the WAV header first and go straight to
+           conversion when needed: the doomed direct-play attempt wastes
+           a large partial download, and a failed <audio> load can leave
+           a partial (206) response cached for the same URL. */
+        var UA = navigator.userAgent || "";
+        var APPLE_MEDIA = /iPhone|iPad|iPod/.test(UA) ||
+          (/Macintosh/.test(UA) && /Safari/.test(UA) && !/Chrome|Chromium|Edg|OPR/.test(UA));
+
+        function wavNeedsConversion(t) {
+          if (t.needsConvert !== undefined) return Promise.resolve(t.needsConvert);
+          var fetched;
+          try {
+            fetched = fetch(streamUrl(t.id), { headers: { Range: "bytes=0-65535" }, cache: "no-store" });
+          } catch (e) { return Promise.resolve(false); }
+          if (!fetched || !fetched.then) return Promise.resolve(false);
+          return fetched.then(function (res) {
+            if (res.status !== 206 && !res.ok) { t.needsConvert = false; return false; }
+            return res.arrayBuffer().then(function (buf) {
+              var needs = false;
+              var parsed = parseWavChunks(new DataView(buf));
+              if (parsed) {
+                var f = parsed.fmt;
+                needs = f.format === 3 || (f.format === 1 && f.bits !== 16 && f.bits !== 8);
+                if (t.duration == null) {
+                  var d = wavDurationFromHeader(buf, t.size);
+                  if (d != null && isFinite(d)) {
+                    t.duration = d;
+                    if (t.durEl) t.durEl.textContent = fmtTime(d);
+                    updateMeta();
+                  }
+                }
+              }
+              t.needsConvert = needs;
+              return needs;
+            }, function () { return false; });
+          }).catch(function () { return false; });
+        }
+
+        /* ---------- Playback ---------- */
+        var playToken = 0;      // increments per playIndex; stale async work checks it
+        var playStage = "";     // "aac" | "legacy" | "blob" — routes error handling
+
+        function updateRowStates() {
+          tracks.forEach(function (t, i) {
+            if (!t.rowEl) return;
+            t.rowEl.classList.toggle("active", i === current);
+            t.rowEl.classList.toggle("playing", i === current && !audio.paused && !audio.ended);
+          });
+        }
+
+        function updatePlayIcon() {
+          var playing = !audio.paused && !audio.ended;
+          playIcon.style.display = playing ? "none" : "";
+          pauseIcon.style.display = playing ? "" : "none";
+          playBtn.setAttribute("aria-label", playing ? "一時停止" : "再生");
+        }
+
+        function setControlsEnabled(on) {
+          playBtn.disabled = !on;
+          prevBtn.disabled = !on;
+          nextBtn.disabled = !on;
+          seek.disabled = !on;
+        }
+
+        function startPlay(token, onNotAllowed, onError) {
+          var p;
+          try { p = audio.play(); } catch (e) { p = null; }
+          if (p && p.catch) {
+            p.catch(function (err) {
+              if (token !== playToken) return;
+              if (err && err.name === "NotAllowedError") {
+                /* Playback was blocked because the tap that started it
+                   is no longer the current gesture (e.g. after a long
+                   conversion). The file is ready; ask for one more tap
+                   instead of failing silently. */
+                if (onNotAllowed) onNotAllowed();
+                return;
+              }
+              if (err && err.name === "AbortError") return; /* interrupted by a newer load/pause */
+              if (onError) { onError(); return; }
+              fallbackToConversion(token);
+            });
+          }
+        }
+
+        function fallbackToConversion(token) {
+          if (token !== playToken || current < 0) return;
+          var t = tracks[current];
+          if (!t) return;
+          if (t.blobUrl) {
+            setPlayStatus("この曲を再生できませんでした。", true);
+            return;
+          }
+          startConversion(current, token);
+        }
+
+        function startConversion(i, token) {
+          playStage = "blob";
+          var t = tracks[i];
+          setPlayStatus("直接再生できなかったため、曲を読み込んで再生します。", false);
+          /* Stop the failed direct stream so it does not compete with
+             the conversion download for bandwidth. */
+          try {
+            audio.pause();
+            audio.removeAttribute("src");
+            audio.load();
+          } catch (e) { /* ignore */ }
+          convertTrack(t).then(function (url) {
+            if (token !== playToken || current !== i) return; /* user moved on; blob stays cached */
+            setPlayStatus("");
+            audio.src = url;
+            startPlay(token, function () {
+              if (token !== playToken || current !== i) return;
+              setPlayStatus("変換が終わりました。再生ボタンを押してください。", false);
+            });
+          }).catch(function (err) {
+            if (token !== playToken || current !== i) return;
+            if (err && err.message === "unsupported format") {
+              setPlayStatus("この曲の音声形式には対応できませんでした。", true);
+            } else {
+              var detail = err && err.message && !err.transport ? "（" + err.message + "）" : "";
+              setPlayStatus("再生できませんでした。通信状況を確認して、もう一度お試しください。" + detail, true);
+            }
+          });
+        }
+
+        function playDirect(i, token) {
+          playStage = "legacy";
+          var t = tracks[i];
+          audio.src = streamUrl(t.id);
+          startPlay(token);
+          /* Some browsers neither play nor fire an error promptly for an
+             undecodable stream; if nothing has loaded after a while and
+             the element is not still fetching, convert instead. */
+          setTimeout(function () {
+            if (token !== playToken || current !== i || t.blobUrl) return;
+            if (audio.error || (audio.readyState === 0 && audio.networkState === 3)) {
+              fallbackToConversion(token);
+            }
+          }, 9000);
+        }
+
+        function playAac(i, token) {
+          var t = tracks[i];
+          playStage = "aac";
+          audio.src = aacUrl(t.id);
+          startPlay(token, null, function () { aacFallback(i, token); });
+          /* If the AAC copy cannot load at all, fall back to the Drive
+             route instead of leaving the player stuck. */
+          setTimeout(function () {
+            if (token !== playToken || current !== i || playStage !== "aac") return;
+            if (audio.error || (audio.readyState === 0 && audio.networkState === 3)) {
+              aacFallback(i, token);
+            }
+          }, 6000);
+        }
+
+        function aacFallback(i, token) {
+          if (token !== playToken || current !== i) return;
+          var t = tracks[i];
+          t.aac = false; /* do not try the missing copy again this session */
+          playLegacy(i, token);
+        }
+
+        function playLegacy(i, token) {
+          var t = tracks[i];
+          if (t.needsConvert) {
+            startConversion(i, token);
+          } else if (APPLE_MEDIA && t.ext === "WAV") {
+            setPlayStatus("曲を確認しています…", false);
+            wavNeedsConversion(t).then(function (needs) {
+              if (token !== playToken || current !== i) return;
+              if (needs) { startConversion(i, token); }
+              else { setPlayStatus(""); playDirect(i, token); }
+            });
+          } else {
+            playDirect(i, token);
+          }
+        }
+
+        function playIndex(i) {
+          if (i < 0 || i >= tracks.length) return;
+          current = i;
+          var t = tracks[i];
+          var token = ++playToken;
+          setPlayStatus("");
+          nowName.textContent = t.title;
+          nowName.classList.remove("idle");
+          nowName.title = t.name;
+          nowCount.textContent = (i + 1) + " / " + tracks.length;
+          setControlsEnabled(true);
+          if (t.blobUrl) {
+            playStage = "blob";
+            audio.src = t.blobUrl;
+            startPlay(token);
+          } else if (t.aac) {
+            playAac(i, token);
+          } else {
+            playLegacy(i, token);
+          }
+          updateRowStates();
+          updatePlayIcon();
+          if ("mediaSession" in navigator) {
+            try {
+              navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: "wheletone playlist" });
+            } catch (e) { /* optional */ }
+          }
+        }
+
+        function togglePlay() {
+          if (current < 0) {
+            if (tracks.length) playIndex(0);
+            return;
+          }
+          if (audio.paused) {
+            var t = tracks[current];
+            if (t && t.blobUrl && audio.src !== t.blobUrl) {
+              audio.src = t.blobUrl;
+            }
+            startPlay(playToken);
+          }
+          else { audio.pause(); }
+        }
+
+        playBtn.addEventListener("click", togglePlay);
+        prevBtn.addEventListener("click", function () {
+          if (current > 0) playIndex(current - 1);
+          else if (current === 0) { audio.currentTime = 0; }
+        });
+        nextBtn.addEventListener("click", function () {
+          if (current >= 0 && current < tracks.length - 1) playIndex(current + 1);
+        });
+
+        audio.addEventListener("play", function () { updatePlayIcon(); updateRowStates(); });
+        audio.addEventListener("pause", function () { updatePlayIcon(); updateRowStates(); });
+        audio.addEventListener("playing", function () { setPlayStatus(""); });
+        audio.addEventListener("error", function () {
+          if (current < 0) return;
+          if (playStage === "aac") { aacFallback(current, playToken); return; }
+          /* The stream itself could not be decoded/played: convert the
+             file to 16-bit PCM WAV and play that instead. (No paused
+             check: a decode failure can surface while the element is
+             still in a playing state, and stale events are already
+             filtered by the play token inside the fallback.) */
+          fallbackToConversion(playToken);
+        });
+        audio.addEventListener("ended", function () {
+          updatePlayIcon(); updateRowStates();
+          if (current >= 0 && current < tracks.length - 1) playIndex(current + 1);
+        });
+        audio.addEventListener("loadedmetadata", function () {
+          totTimeEl.textContent = fmtTime(audio.duration);
+          if (current >= 0 && tracks[current] && tracks[current].duration == null && isFinite(audio.duration)) {
+            tracks[current].duration = audio.duration;
+            if (tracks[current].durEl) tracks[current].durEl.textContent = fmtTime(audio.duration);
+            updateMeta();
+          }
+        });
+        audio.addEventListener("timeupdate", function () {
+          curTimeEl.textContent = fmtTime(audio.currentTime);
+          if (!seeking && isFinite(audio.duration) && audio.duration > 0) {
+            seek.value = Math.round((audio.currentTime / audio.duration) * 1000);
+            seek.style.setProperty("--fill", (audio.currentTime / audio.duration) * 100 + "%");
+          }
+        });
+        seek.addEventListener("input", function () {
+          seeking = true;
+          if (isFinite(audio.duration) && audio.duration > 0) {
+            var ratio = seek.value / 1000;
+            seek.style.setProperty("--fill", ratio * 100 + "%");
+            curTimeEl.textContent = fmtTime(audio.duration * ratio);
+          }
+        });
+        seek.addEventListener("change", function () {
+          if (isFinite(audio.duration) && audio.duration > 0) {
+            audio.currentTime = (seek.value / 1000) * audio.duration;
+          }
+          seeking = false;
+        });
+
+        /* ---------- Volume ---------- */
+        var lastVolume = 1;
+
+        function syncVolumeUI() {
+          var muted = audio.muted || audio.volume === 0;
+          var pct = muted ? 0 : Math.round(audio.volume * 100);
+          if (!muted) volSlider.value = pct;
+          volSlider.style.setProperty("--fill", (muted ? 0 : pct) + "%");
+          volPct.textContent = pct + "%";
+          volIcon.style.display = muted ? "none" : "";
+          muteIcon.style.display = muted ? "" : "none";
+          muteBtn.setAttribute("aria-label", muted ? "ミュート解除" : "ミュート");
+        }
+
+        volSlider.addEventListener("input", function () {
+          var v = Number(volSlider.value) / 100;
+          audio.volume = v;
+          if (v > 0) { audio.muted = false; lastVolume = v; }
+          syncVolumeUI();
+        });
+        muteBtn.addEventListener("click", function () {
+          if (audio.muted || audio.volume === 0) {
+            audio.muted = false;
+            if (audio.volume === 0) audio.volume = lastVolume || 1;
+          } else {
+            lastVolume = audio.volume;
+            audio.muted = true;
+          }
+          syncVolumeUI();
+        });
+        audio.addEventListener("volumechange", syncVolumeUI);
+        syncVolumeUI();
+
+        if ("mediaSession" in navigator) {
+          try {
+            navigator.mediaSession.setActionHandler("play", function () { audio.play().catch(function () {}); });
+            navigator.mediaSession.setActionHandler("pause", function () { audio.pause(); });
+            navigator.mediaSession.setActionHandler("previoustrack", function () { if (current > 0) playIndex(current - 1); });
+            navigator.mediaSession.setActionHandler("nexttrack", function () { if (current < tracks.length - 1) playIndex(current + 1); });
+          } catch (e) { /* optional */ }
+        }
+
+        /* ---------- Load ---------- */
+        function friendlyError(err) {
+          if (err && err.transport) {
+            return "通信できませんでした。ネットワーク接続を確認して、もう一度お試しください。";
+          }
+          return err && err.message ? err.message : String(err);
+        }
+
+        function load() {
+          var token = ++loadToken;
+          refreshBtn.classList.add("spinning");
+          showState("loading");
+          metaEl.textContent = "読み込み中…";
+          attemptLoad(0);
+
+          function attemptLoad(attempt) {
+          fetchAll().then(function (files) {
+            if (token !== loadToken) return;
+            var audioFiles = files.filter(isAudio);
+            tracks.forEach(function (old) {
+              if (old.blobUrl) { try { URL.revokeObjectURL(old.blobUrl); } catch (e) {} }
+            });
+            converting = {};
+            tracks = audioFiles.map(function (f) {
+              var parts = splitName(f.name);
+              return {
+                id: f.id, name: f.name, title: parts.title, ext: parts.ext,
+                size: f.size, duration: null, rowEl: null, durEl: null, blobUrl: null
+              };
+            });
+            refreshBtn.classList.remove("spinning");
+            if (!tracks.length) {
+              showState("empty");
+              metaEl.textContent = "0曲";
+              return;
+            }
+            renderList();
+            commentsCache = null;
+            commentsInflight = null;
+            loadCommentCounts();
+            updateMeta();
+            if (current >= tracks.length) {
+              current = -1;
+              audio.removeAttribute("src");
+              nowName.textContent = "曲を選んでください";
+              nowName.classList.add("idle");
+              nowCount.textContent = "";
+              setControlsEnabled(false);
+            } else if (current >= 0) {
+              updateRowStates();
+            }
+            probeDurations(token);
+            probeAacAll(token);
+          }).catch(function (err) {
+            if (token !== loadToken) return;
+            if (err && err.transport && attempt < 2) {
+              setTimeout(function () {
+                if (token === loadToken) attemptLoad(attempt + 1);
+              }, 1200 * (attempt + 1));
+              return;
+            }
+            refreshBtn.classList.remove("spinning");
+            metaEl.textContent = "";
+            showState("error", friendlyError(err));
+          });
+          }
+        }
+
+        refreshBtn.addEventListener("click", load);
+        load();
+      })();
+    </script>
+  </body>
+</html>
