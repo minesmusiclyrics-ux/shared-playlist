@@ -137,6 +137,39 @@
         color: var(--ink);
       }
 
+      /* ---------- Singer filter ---------- */
+      .singer-filter {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 16px 0 4px;
+      }
+      .singer-filter[hidden] { display: none; }
+      .filter-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 36px;
+        padding: 5px 13px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        color: var(--ink-2);
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 1.3;
+      }
+      .filter-btn:hover { color: var(--ink); border-color: var(--ink-3); }
+      .filter-btn[aria-pressed="true"] {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--accent-ink);
+      }
+      .filter-count {
+        font-size: 11.5px;
+        font-variant-numeric: tabular-nums;
+        opacity: 0.72;
+      }
+
       /* ---------- Track list ---------- */
       ol.tracks { list-style: none; margin: 0; padding: 0; }
       .track {
@@ -507,6 +540,8 @@
         </button>
       </header>
 
+      <nav class="singer-filter" id="singerFilter" aria-label="シンガーで絞り込む" hidden></nav>
+
       <main id="main">
         <div class="state" id="loadingState">
           <div class="spinner" aria-hidden="true"></div>
@@ -562,6 +597,7 @@
 
         var audio = document.getElementById("audio");
         var main = document.getElementById("main");
+        var singerFilterEl = document.getElementById("singerFilter");
         var metaEl = document.getElementById("meta");
         var refreshBtn = document.getElementById("refreshBtn");
         var nowName = document.getElementById("nowName");
@@ -585,6 +621,7 @@
         var current = -1;
         var seeking = false;
         var loadToken = 0;      // increments per reload; stale duration probes check it
+        var selectedSingers = {};
 
         function streamUrl(id) {
           return "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) +
@@ -749,8 +786,117 @@
           return next(null);
         }
 
+        /* ---------- Singer filter ---------- */
+        /* The singer is the part of the file title before its first
+           underscore. ねころじ and 猫路地 are the same singer, so both
+           spellings share the 猫路地 filter. Filtering only hides rows:
+           a track that is already playing keeps playing, while next,
+           previous and continuous playback stay within the visible rows. */
+        function singerOf(title) {
+          var i = (title || "").indexOf("_");
+          if (i <= 0) return "その他";
+          var singer = title.slice(0, i).trim();
+          if (!singer) return "その他";
+          return singer === "ねころじ" ? "猫路地" : singer;
+        }
+
+        function isTrackVisible(t) {
+          return !Object.keys(selectedSingers).length || !!selectedSingers[t.singer];
+        }
+
+        function visibleTrackIndexes() {
+          var indexes = [];
+          tracks.forEach(function (t, i) {
+            if (isTrackVisible(t)) indexes.push(i);
+          });
+          return indexes;
+        }
+
+        function adjacentVisible(from, direction) {
+          var i = from + direction;
+          while (i >= 0 && i < tracks.length) {
+            if (isTrackVisible(tracks[i])) return i;
+            i += direction;
+          }
+          return -1;
+        }
+
+        function updateNowCount() {
+          if (current < 0) return;
+          var visible = visibleTrackIndexes();
+          var position = visible.indexOf(current);
+          nowCount.textContent = (position >= 0 ? String(position + 1) : "—") + " / " + visible.length;
+        }
+
+        function applySingerFilter() {
+          var number = 0;
+          tracks.forEach(function (t) {
+            var visible = isTrackVisible(t);
+            if (t.liEl) t.liEl.hidden = !visible;
+            if (visible) {
+              number++;
+              if (t.numEl && t.numEl.firstChild) t.numEl.firstChild.nodeValue = String(number);
+            }
+          });
+          updateMeta();
+          updateNowCount();
+        }
+
+        function renderSingerFilter() {
+          var counts = {};
+          var singers = [];
+          tracks.forEach(function (t) {
+            if (!counts[t.singer]) {
+              counts[t.singer] = 0;
+              singers.push(t.singer);
+            }
+            counts[t.singer]++;
+          });
+          singers.sort(function (a, b) {
+            if (a === "その他") return 1;
+            if (b === "その他") return -1;
+            return 0;
+          });
+          Object.keys(selectedSingers).forEach(function (singer) {
+            if (!counts[singer]) delete selectedSingers[singer];
+          });
+
+          singerFilterEl.innerHTML = "";
+          singerFilterEl.hidden = !tracks.length;
+          if (!tracks.length) return;
+
+          function addButton(label, count, pressed, onClick) {
+            var btn = document.createElement("button");
+            btn.className = "filter-btn";
+            btn.type = "button";
+            btn.setAttribute("aria-pressed", pressed ? "true" : "false");
+            btn.appendChild(document.createTextNode(label));
+            var countEl = document.createElement("span");
+            countEl.className = "filter-count";
+            countEl.textContent = String(count);
+            btn.appendChild(countEl);
+            btn.addEventListener("click", onClick);
+            singerFilterEl.appendChild(btn);
+          }
+
+          addButton("すべて", tracks.length, !Object.keys(selectedSingers).length, function () {
+            selectedSingers = {};
+            renderSingerFilter();
+            applySingerFilter();
+          });
+          singers.forEach(function (singer) {
+            addButton(singer, counts[singer], !!selectedSingers[singer], function () {
+              if (selectedSingers[singer]) delete selectedSingers[singer];
+              else selectedSingers[singer] = true;
+              renderSingerFilter();
+              applySingerFilter();
+            });
+          });
+        }
+
         /* ---------- Rendering ---------- */
         function showState(kind, detail) {
+          singerFilterEl.hidden = true;
           main.innerHTML = "";
           var box = document.createElement("div");
           box.className = "state";
@@ -864,20 +1010,28 @@
 
             t.rowEl = btn;
             t.durEl = dur;
+            t.liEl = li;
+            t.numEl = num;
             li.appendChild(btn);
             li.appendChild(createCommentPanel(t));
             ol.appendChild(li);
           });
           main.appendChild(ol);
+          renderSingerFilter();
+          applySingerFilter();
         }
 
         function updateMeta() {
           if (!tracks.length) { metaEl.textContent = "0曲"; return; }
+          var visible = visibleTrackIndexes();
           var total = 0, known = true;
-          tracks.forEach(function (t) {
+          visible.forEach(function (i) {
+            var t = tracks[i];
             if (t.duration != null) total += t.duration; else known = false;
           });
-          metaEl.textContent = tracks.length + "曲" + (known ? " ・ 合計 " + fmtTime(total) : "");
+          var label = visible.length + "曲";
+          if (visible.length !== tracks.length) label += " / 全" + tracks.length + "曲";
+          metaEl.textContent = label + (known && visible.length ? " ・ 合計 " + fmtTime(total) : "");
         }
 
         /* Duration probing: one lightweight metadata load per file, in order. */
@@ -1743,7 +1897,7 @@
           nowName.textContent = t.title;
           nowName.classList.remove("idle");
           nowName.title = t.name;
-          nowCount.textContent = (i + 1) + " / " + tracks.length;
+          updateNowCount();
           setControlsEnabled(true);
           if (t.blobUrl) {
             playStage = "blob";
@@ -1765,7 +1919,8 @@
 
         function togglePlay() {
           if (current < 0) {
-            if (tracks.length) playIndex(0);
+            var first = adjacentVisible(-1, 1);
+            if (first >= 0) playIndex(first);
             return;
           }
           if (audio.paused) {
@@ -1778,14 +1933,20 @@
           else { audio.pause(); }
         }
 
+        function playPrevious() {
+          var i = adjacentVisible(current, -1);
+          if (i >= 0) playIndex(i);
+          else if (current >= 0) { audio.currentTime = 0; }
+        }
+
+        function playNext() {
+          var i = adjacentVisible(current, 1);
+          if (i >= 0) playIndex(i);
+        }
+
         playBtn.addEventListener("click", togglePlay);
-        prevBtn.addEventListener("click", function () {
-          if (current > 0) playIndex(current - 1);
-          else if (current === 0) { audio.currentTime = 0; }
-        });
-        nextBtn.addEventListener("click", function () {
-          if (current >= 0 && current < tracks.length - 1) playIndex(current + 1);
-        });
+        prevBtn.addEventListener("click", playPrevious);
+        nextBtn.addEventListener("click", playNext);
 
         audio.addEventListener("play", function () { updatePlayIcon(); updateRowStates(); });
         audio.addEventListener("pause", function () { updatePlayIcon(); updateRowStates(); });
@@ -1802,7 +1963,7 @@
         });
         audio.addEventListener("ended", function () {
           updatePlayIcon(); updateRowStates();
-          if (current >= 0 && current < tracks.length - 1) playIndex(current + 1);
+          playNext();
         });
         audio.addEventListener("loadedmetadata", function () {
           totTimeEl.textContent = fmtTime(audio.duration);
@@ -1871,8 +2032,8 @@
           try {
             navigator.mediaSession.setActionHandler("play", function () { audio.play().catch(function () {}); });
             navigator.mediaSession.setActionHandler("pause", function () { audio.pause(); });
-            navigator.mediaSession.setActionHandler("previoustrack", function () { if (current > 0) playIndex(current - 1); });
-            navigator.mediaSession.setActionHandler("nexttrack", function () { if (current < tracks.length - 1) playIndex(current + 1); });
+            navigator.mediaSession.setActionHandler("previoustrack", playPrevious);
+            navigator.mediaSession.setActionHandler("nexttrack", playNext);
           } catch (e) { /* optional */ }
         }
 
@@ -1903,7 +2064,9 @@
               var parts = splitName(f.name);
               return {
                 id: f.id, name: f.name, title: parts.title, ext: parts.ext,
-                size: f.size, duration: null, rowEl: null, durEl: null, blobUrl: null
+                singer: singerOf(parts.title),
+                size: f.size, duration: null, rowEl: null, durEl: null,
+                liEl: null, numEl: null, blobUrl: null
               };
             });
             refreshBtn.classList.remove("spinning");
