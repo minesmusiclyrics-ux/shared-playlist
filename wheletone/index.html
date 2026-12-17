@@ -145,6 +145,7 @@
         padding: 16px 0 4px;
       }
       .singer-filter[hidden] { display: none; }
+      .status-filter { padding-top: 4px; }
       .filter-btn {
         display: inline-flex;
         align-items: center;
@@ -541,6 +542,7 @@
       </header>
 
       <nav class="singer-filter" id="singerFilter" aria-label="シンガーで絞り込む" hidden></nav>
+      <nav class="singer-filter status-filter" id="statusFilter" aria-label="版で絞り込む" hidden></nav>
 
       <main id="main">
         <div class="state" id="loadingState">
@@ -598,6 +600,7 @@
         var audio = document.getElementById("audio");
         var main = document.getElementById("main");
         var singerFilterEl = document.getElementById("singerFilter");
+        var statusFilterEl = document.getElementById("statusFilter");
         var metaEl = document.getElementById("meta");
         var refreshBtn = document.getElementById("refreshBtn");
         var nowName = document.getElementById("nowName");
@@ -622,6 +625,7 @@
         var seeking = false;
         var loadToken = 0;      // increments per reload; stale duration probes check it
         var selectedSingers = {};
+        var selectedStatus = "";  // "" (all), "chk", "prev" or "fix"
 
         function streamUrl(id) {
           return "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id) +
@@ -800,8 +804,18 @@
           return singer === "ねころじ" ? "猫路地" : singer;
         }
 
+        /* Version status, from the end of the file title: _chk / _chk7
+           (own check), _prev / _prev2 (submitted), _fix (final only).
+           Titles with none of these show only under すべて. */
+        function statusOf(title) {
+          var m = /_(chk|prev|fix)\d*$/i.exec((title || "").trim());
+          return m ? m[1].toLowerCase() : "";
+        }
+
         function isTrackVisible(t) {
-          return !Object.keys(selectedSingers).length || !!selectedSingers[t.singer];
+          var singerOk = !Object.keys(selectedSingers).length || !!selectedSingers[t.singer];
+          var statusOk = !selectedStatus || t.status === selectedStatus;
+          return singerOk && statusOk;
         }
 
         function visibleTrackIndexes() {
@@ -894,9 +908,49 @@
           });
         }
 
+        function renderStatusFilter() {
+          var counts = { chk: 0, prev: 0, fix: 0 };
+          tracks.forEach(function (t) {
+            if (counts.hasOwnProperty(t.status)) counts[t.status]++;
+          });
+          if (selectedStatus && !counts[selectedStatus]) selectedStatus = "";
+
+          statusFilterEl.innerHTML = "";
+          statusFilterEl.hidden = !tracks.length;
+          if (!tracks.length) return;
+
+          function addButton(label, count, pressed, onClick) {
+            var btn = document.createElement("button");
+            btn.className = "filter-btn";
+            btn.type = "button";
+            btn.setAttribute("aria-pressed", pressed ? "true" : "false");
+            btn.appendChild(document.createTextNode(label));
+            var countEl = document.createElement("span");
+            countEl.className = "filter-count";
+            countEl.textContent = String(count);
+            btn.appendChild(countEl);
+            btn.addEventListener("click", onClick);
+            statusFilterEl.appendChild(btn);
+          }
+
+          addButton("すべて", tracks.length, !selectedStatus, function () {
+            selectedStatus = "";
+            renderStatusFilter();
+            applySingerFilter();
+          });
+          ["chk", "prev", "fix"].forEach(function (status) {
+            addButton(status, counts[status], selectedStatus === status, function () {
+              selectedStatus = selectedStatus === status ? "" : status;
+              renderStatusFilter();
+              applySingerFilter();
+            });
+          });
+        }
+
         /* ---------- Rendering ---------- */
         function showState(kind, detail) {
           singerFilterEl.hidden = true;
+          statusFilterEl.hidden = true;
           main.innerHTML = "";
           var box = document.createElement("div");
           box.className = "state";
@@ -1018,6 +1072,7 @@
           });
           main.appendChild(ol);
           renderSingerFilter();
+          renderStatusFilter();
           applySingerFilter();
         }
 
@@ -2064,7 +2119,7 @@
               var parts = splitName(f.name);
               return {
                 id: f.id, name: f.name, title: parts.title, ext: parts.ext,
-                singer: singerOf(parts.title),
+                singer: singerOf(parts.title), status: statusOf(parts.title),
                 size: f.size, duration: null, rowEl: null, durEl: null,
                 liEl: null, numEl: null, blobUrl: null
               };
